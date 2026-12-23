@@ -1,0 +1,11 @@
+[Desktop Entry]
+Type=Application
+Name=Sorime Settings
+Name[ko]=Sorime 설정
+Comment=Model, shortcut, microphone and dictionary for dictation
+Comment[ko]=받아쓰기 모델, 단축키, 마이크, 사전 설정
+Exec=@BINDIR@/sorime-settings
+Icon=audio-input-microphone
+Terminal=false
+Categories=Qt;KDE;Settings;
+Keywords=dictation;speech;받아쓰기;음성;사전;

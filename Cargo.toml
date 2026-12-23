@@ -1,0 +1,14 @@
+[workspace]
+resolver = "3"
+members = ["proxy", "dictate", "settings"]
+
+[workspace.package]
+version = "0.1.0"
+edition = "2024"
+rust-version = "1.91"
+license = "MIT"
+repository = "https://github.com/isac322/sorime"
+publish = false
+
+[profile.release]
+panic = "abort"

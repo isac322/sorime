@@ -1,0 +1,277 @@
+msgid ""
+msgstr ""
+"Project-Id-Version: sorime\n"
+"Report-Msgid-Bugs-To: \n"
+"POT-Creation-Date: 2026-12-24 23:10+0900\n"
+"Language: ko\n"
+"MIME-Version: 1.0\n"
+"Content-Type: text/plain; charset=UTF-8\n"
+"Content-Transfer-Encoding: 8bit\n"
+"Plural-Forms: nplurals=1; plural=0;\n"
+
+msgid "The command that prints the API key is not set."
+msgstr "API 키를 출력하는 명령이 설정되지 않았습니다."
+
+#, rust-format
+msgid "Could not read the API key. {}"
+msgstr "API 키를 읽지 못했습니다. {}"
+
+#, rust-format
+msgid "{} is not installed."
+msgstr "{} 파일이 설치되지 않았습니다."
+
+msgid "Dictation"
+msgstr "받아쓰기"
+
+#, rust-format
+msgid "Could not connect to Gemini: {}"
+msgstr "Gemini에 연결할 수 없습니다: {}"
+
+msgid "Dictation is not connected to KWin. Open Sorime Settings to connect it."
+msgstr "받아쓰기가 KWin에 연결되지 않았습니다. Sorime 설정을 열어 연결하세요."
+
+msgid "The microphone is silent. Check the input device."
+msgstr "마이크에서 소리가 들어오지 않습니다. 입력 장치를 확인하세요."
+
+#, rust-format
+msgid "Could not run pw-record: {}"
+msgstr "pw-record를 실행할 수 없습니다: {}"
+
+msgid "Listening"
+msgstr "듣고 있습니다"
+
+msgid "The recording stopped. Check the microphone."
+msgstr "녹음이 중단됐습니다. 마이크 연결을 확인하세요."
+
+msgid "There was no text field. The remaining text is in the clipboard."
+msgstr "입력할 곳이 없어 남은 글을 클립보드에 복사했습니다."
+
+msgid "Finished"
+msgstr "끝났습니다"
+
+#, rust-format
+msgid "The settings file cannot be read, so nothing is saved. {}"
+msgstr "설정 파일을 읽지 못해 저장을 멈췄습니다. {}"
+
+#, rust-format
+msgid "Could not save: {}"
+msgstr "저장하지 못했습니다: {}"
+
+msgid "KWin did not accept the shortcut. Try another key."
+msgstr "KWin이 단축키를 받아들이지 않았습니다. 다른 키를 골라 보세요."
+
+#, rust-format
+msgid "Could not change the shortcut: {}"
+msgstr "단축키를 바꾸지 못했습니다: {}"
+
+msgid "Connected. These settings work."
+msgstr "연결됐습니다. 이 설정으로 받아쓸 수 있습니다."
+
+#, rust-format
+msgid "Could not connect. {}"
+msgstr "연결하지 못했습니다. {}"
+
+msgid ""
+"The input method cannot change during a dictation. Stop it and choose again."
+msgstr ""
+"받아쓰는 중이라 입력기를 바꾸지 못했습니다. 받아쓰기를 끝내고 다시 고르세요."
+
+#, rust-format
+msgid "Could not restart the input method: {}"
+msgstr "입력기를 다시 시작하지 못했습니다: {}"
+
+#, rust-format
+msgid "Could not connect dictation: {}"
+msgstr "받아쓰기를 연결하지 못했습니다: {}"
+
+#, rust-format
+msgid "Could not start it: {}"
+msgstr "실행하지 못했습니다: {}"
+
+msgid "Dictionary"
+msgstr "사전"
+
+msgid "Remove"
+msgstr "삭제"
+
+msgid "Your words"
+msgstr "자주 쓰는 단어"
+
+msgid "For example: Kubernetes, PostgreSQL"
+msgstr "예: Kubernetes, PostgreSQL"
+
+msgid "Add"
+msgstr "추가"
+
+msgid "The list is limited to 1,000 words."
+msgstr "단어는 1,000개까지 넣을 수 있습니다."
+
+msgid ""
+"Add only names and terms that are often recognized wrong. Works best with up "
+"to 100. Words in the list: %1"
+msgstr ""
+"실제로 자주 틀리는 고유명사와 전문 용어만 넣으세요. 100개 이하일 때 가장 정확"
+"합니다. 지금 %1개입니다."
+
+msgid "Replacements"
+msgstr "바꾸기 규칙"
+
+msgid "Wrong text (post gray)"
+msgstr "잘못 적힌 말 (포스트그레)"
+
+msgid "Correct text (Postgres)"
+msgstr "바꿀 말 (Postgres)"
+
+msgid "(removed)"
+msgstr "(지움)"
+
+msgid ""
+"Corrects text that is still wrong with the word list, right before it is "
+"entered. Latin letters match in any case and only as whole words."
+msgstr ""
+"사전에 넣어도 계속 틀리는 말을 입력 직전에 바꿉니다. 영어는 대소문자를 가리"
+"지 않고, 단어 전체가 같을 때만 바꿉니다."
+
+msgid "General"
+msgstr "일반"
+
+msgid ""
+"Dictation is not connected to KWin, so dictated text cannot be entered. Your "
+"input method keeps working once it is connected."
+msgstr ""
+"받아쓰기가 KWin에 연결되지 않아 받아쓴 글이 입력되지 않습니다. 연결해도 지금 "
+"쓰는 입력기는 그대로 동작합니다."
+
+msgid "Connect"
+msgstr "연결"
+
+msgid "Input method"
+msgstr "입력기"
+
+msgid "Input method for the keyboard"
+msgstr "키보드 입력에 쓸 입력기"
+
+msgid "Detected: none installed"
+msgstr "자동 감지: 설치된 입력기 없음"
+
+msgid "Detected: %1"
+msgstr "자동 감지: %1"
+
+msgid "Shortcut"
+msgstr "단축키"
+
+msgid "Start / stop dictation"
+msgstr "받아쓰기 시작 / 중지"
+
+msgid "Applications no longer receive this key."
+msgstr "모든 앱에서 이 키가 받아쓰기를 먼저 켜고 끕니다."
+
+msgid "Behavior"
+msgstr "동작"
+
+msgid "Show text while speaking"
+msgstr "말하는 동안 임시 글자 표시"
+
+msgid "When off, only final text is entered, each time you pause."
+msgstr "끄면 말을 잠깐 멈출 때마다 확정된 글만 입력합니다."
+
+msgid "Notify on start and stop"
+msgstr "시작과 종료 알림"
+
+msgid "Errors are always shown."
+msgstr "오류 알림은 꺼도 표시됩니다."
+
+msgid "Keep the screen unlocked while dictating"
+msgstr "받아쓰는 동안 화면 잠금 방지"
+
+msgid "Try it"
+msgstr "시험"
+
+msgid "Dictate here"
+msgstr "여기에 받아써 보세요"
+
+msgid "Press the button below and speak."
+msgstr "아래 버튼을 누르고 말하면 이곳에 입력됩니다."
+
+msgid "Changes are saved at once and apply to the next dictation."
+msgstr "바꾼 설정은 바로 저장되고 다음 받아쓰기부터 적용됩니다."
+
+msgid "Sorime Settings"
+msgstr "Sorime 설정"
+
+msgid "Recognition"
+msgstr "음성 인식"
+
+msgid "Model"
+msgstr "모델"
+
+msgid "Other"
+msgstr "직접 입력"
+
+msgid "Model name"
+msgstr "모델 이름"
+
+msgid "Server address"
+msgstr "서버 주소"
+
+msgid "Command that prints the API key"
+msgstr "API 키를 출력하는 명령"
+
+msgid "Connecting…"
+msgstr "연결하는 중…"
+
+msgid "Test connection"
+msgstr "연결 시험"
+
+msgid "Checks that the server accepts these settings."
+msgstr "지금 설정을 서버가 받아들이는지 확인합니다."
+
+msgid "Microphone"
+msgstr "마이크"
+
+msgid "Input device"
+msgstr "입력 장치"
+
+msgid "System default"
+msgstr "시스템 기본 마이크"
+
+msgid "%1 (not connected)"
+msgstr "%1 (연결 안 됨)"
+
+msgid "Languages"
+msgstr "언어"
+
+msgid ""
+"You can mix the languages that are on. With all of them off, the language is "
+"detected."
+msgstr "켠 언어는 섞어 말해도 됩니다. 모두 끄면 자동으로 감지합니다."
+
+msgid "Start and end of speech"
+msgstr "말의 시작과 끝"
+
+msgid "Silence before text is final (ms)"
+msgstr "확정하기까지 기다리는 침묵 (ms)"
+
+msgid "Automatic"
+msgstr "자동"
+
+msgid "End of speech"
+msgstr "말이 끝났다고 판단하는 정도"
+
+msgid "Patient: pauses to think do not end it"
+msgstr "천천히: 생각하며 쉬어도 이어서 받아씀"
+
+msgid "Quick: a short pause ends it"
+msgstr "빠르게: 짧게 멈춰도 바로 확정"
+
+msgid "Start of speech"
+msgstr "말이 시작됐다고 판단하는 정도"
+
+msgid "Less sensitive: noisy places"
+msgstr "둔하게: 시끄러운 곳"
+
+msgid "More sensitive: quiet voice"
+msgstr "예민하게: 작은 목소리"
+
+msgid "Shortest speech to recognize (ms)"
+msgstr "말로 인정하는 최소 길이 (ms)"

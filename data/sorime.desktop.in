@@ -1,0 +1,10 @@
+[Desktop Entry]
+Type=Application
+Name=Sorime
+Name[ko]=Sorime 받아쓰기
+Comment=Start or stop dictation
+Comment[ko]=받아쓰기 시작 또는 중지
+Exec=@BINDIR@/sorime
+Icon=audio-input-microphone
+Terminal=false
+StartupNotify=false

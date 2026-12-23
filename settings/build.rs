@@ -1,0 +1,14 @@
+use cxx_qt_build::{CxxQtBuilder, QmlModule};
+
+fn main() {
+    CxxQtBuilder::new_qml_module(QmlModule::new("sorime").qml_files([
+        "qml/Main.qml",
+        "qml/ErrorBanner.qml",
+        "qml/GeneralPage.qml",
+        "qml/RecognitionPage.qml",
+        "qml/DictionaryPage.qml",
+    ]))
+    .crate_include_root(Some("src".into()))
+    .files(["src/backend.rs"])
+    .build();
+}
