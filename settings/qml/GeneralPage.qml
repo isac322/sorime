@@ -118,25 +118,6 @@ FormCard.FormCardPage {
         }
     }
 
-    FormCard.FormHeader {
-        title: Backend.tr("Try it")
-    }
-    FormCard.FormCard {
-        FormCard.FormTextAreaDelegate {
-            id: sample
-            label: Backend.tr("Dictate here")
-            placeholderText: Backend.tr("Press the button below and speak.")
-        }
-        FormCard.FormDelegateSeparator {}
-        FormCard.FormButtonDelegate {
-            text: Backend.tr("Start / stop dictation")
-            icon.name: "audio-input-microphone"
-            onClicked: {
-                sample.forceActiveFocus();
-                Backend.toggleDictation();
-            }
-        }
-    }
     FormCard.FormSectionText {
         text: Backend.tr("Changes are saved at once and apply to the next dictation.")
     }

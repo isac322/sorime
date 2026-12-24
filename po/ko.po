@@ -2,19 +2,197 @@ msgid ""
 msgstr ""
 "Project-Id-Version: sorime\n"
 "Report-Msgid-Bugs-To: \n"
-"POT-Creation-Date: 2026-12-24 23:10+0900\n"
+"POT-Creation-Date: 2026-12-25 00:46+0900\n"
 "Language: ko\n"
 "MIME-Version: 1.0\n"
 "Content-Type: text/plain; charset=UTF-8\n"
 "Content-Transfer-Encoding: 8bit\n"
 "Plural-Forms: nplurals=1; plural=0;\n"
 
-msgid "The command that prints the API key is not set."
-msgstr "API 키를 출력하는 명령이 설정되지 않았습니다."
+msgid "Context"
+msgstr "말하는 내용 설명"
+
+msgid "What you talk about, in your own words."
+msgstr "무엇에 대해 말하는지 편하게 적으세요."
+
+msgid "Silence before text is final (ms)"
+msgstr "확정하기까지 기다리는 침묵 (ms)"
+
+msgid "Higher values ignore more noise, but also quiet speech."
+msgstr "높을수록 소음을 잘 거르지만, 작은 목소리도 놓칠 수 있습니다."
+
+msgid "Hide profanity"
+msgstr "욕설 가리기"
+
+msgid "Write numbers as digits"
+msgstr "숫자를 아라비아 숫자로 쓰기"
+
+msgid "Remove filler words"
+msgstr "군말 빼기"
+
+msgid "Leaves out sounds such as “um”, and false starts."
+msgstr "“음” 같은 소리와 말을 고쳐 다시 한 부분을 뺍니다."
+
+msgid "Delay"
+msgstr "지연 시간"
+
+msgid "A longer delay makes the text more accurate."
+msgstr "길게 잡을수록 글이 정확해집니다."
+
+msgid "Certainty that you finished"
+msgstr "말이 끝났다고 보는 확신도"
+
+msgid "Lower values make text final sooner, but may cut a sentence at a pause."
+msgstr "낮을수록 글이 빨리 확정되지만, 잠깐 쉴 때 문장이 끊길 수 있습니다."
+
+msgid "Longest pause (ms)"
+msgstr "가장 긴 쉼 (ms)"
+
+msgid "Text becomes final after this silence in any case."
+msgstr "이만큼 조용하면 무조건 확정합니다."
+
+msgid "End of speech"
+msgstr "말이 끝났다고 판단하는 정도"
+
+msgid "Automatic"
+msgstr "자동"
+
+msgid "Patient: pauses to think do not end it"
+msgstr "천천히: 생각하며 쉬어도 이어서 받아씀"
+
+msgid "Quick: a short pause ends it"
+msgstr "빠르게: 짧게 멈춰도 바로 확정"
+
+msgid "Start of speech"
+msgstr "말이 시작됐다고 판단하는 정도"
+
+msgid "Less sensitive: noisy places"
+msgstr "둔하게: 시끄러운 곳"
+
+msgid "More sensitive: quiet voice"
+msgstr "예민하게: 작은 목소리"
+
+msgid "Shortest speech to recognize (ms)"
+msgstr "말로 인정하는 최소 길이 (ms)"
+
+msgid "Minimal"
+msgstr "최소"
+
+msgid "Low"
+msgstr "낮음"
+
+msgid "Medium"
+msgstr "보통"
+
+msgid "High"
+msgstr "높음"
+
+msgid "Very high"
+msgstr "매우 높음"
+
+msgid "Noise reduction"
+msgstr "소음 줄이기"
+
+msgid "Off"
+msgstr "끄기"
+
+msgid "Headset"
+msgstr "헤드셋"
+
+msgid "Laptop or room microphone"
+msgstr "노트북이나 회의실 마이크"
+
+msgid ""
+"Lets a model judge pauses. Lower values make text final sooner, but may cut "
+"a sentence at a pause."
+msgstr "쉬는 것인지 끝난 것인지 모델이 판단합니다. 낮을수록 글이 빨리 확정되지만, 잠깐 쉴 때 문장이 끊길 수 있습니다."
+
+msgid "Noise filter"
+msgstr "소음 거르기"
+
+msgid "Write numbers and currencies in their usual form"
+msgstr "숫자와 금액을 흔히 쓰는 꼴로 적기"
+
+msgid "Works with one chosen language, and not with Korean."
+msgstr "언어를 하나만 골랐을 때 동작하며, 한국어는 지원하지 않습니다."
+
+msgid "Format text"
+msgstr "글 다듬기"
+
+msgid "Punctuation, and the usual form of dates and amounts."
+msgstr "문장 부호를 넣고 날짜와 금액을 흔히 쓰는 꼴로 적습니다."
+
+msgid "Mix languages within a sentence"
+msgstr "한 문장 안에서 언어 섞어 쓰기"
+
+msgid ""
+"Turn it off if you speak one language: short phrases become more accurate."
+msgstr "한 언어로만 말한다면 끄세요. 짧은 말이 더 정확해집니다."
+
+msgid "Judge pauses by meaning"
+msgstr "뜻을 보고 끝났는지 판단"
+
+msgid ""
+"Text becomes final when the sentence is complete, not only after a silence."
+msgstr "조용해질 때만이 아니라 문장이 완성되면 바로 확정합니다."
+
+msgid "Ignore voices in the background"
+msgstr "주변 사람의 말소리 무시"
+
+msgid "Only the chosen languages"
+msgstr "고른 언어만 쓰기"
+
+msgid "Never writes another language."
+msgstr "다른 언어로는 절대 적지 않습니다."
+
+msgid "Higher values make text final sooner."
+msgstr "높을수록 글이 빨리 확정됩니다."
+
+msgid "Faster final text"
+msgstr "더 빨리 확정"
+
+msgid "Higher levels are faster and slightly less accurate."
+msgstr "단계가 높을수록 빠르지만 정확도가 조금 떨어집니다."
+
+msgid "This computer"
+msgstr "이 컴퓨터"
+
+msgid "Time between updates while speaking (ms)"
+msgstr "말하는 동안 글을 고치는 간격 (ms)"
+
+msgid "Longer times need less computing power."
+msgstr "길게 잡을수록 컴퓨터에 부담이 적습니다."
+
+msgid "Compute on"
+msgstr "계산 장치"
+
+msgid "Graphics card"
+msgstr "그래픽 카드"
+
+msgid "Processor"
+msgstr "프로세서"
+
+#, rust-format
+msgid "Unknown provider: {}"
+msgstr "알 수 없는 서비스: {}"
+
+#, rust-format
+msgid "There is no API key for {}. Enter it in Sorime Settings."
+msgstr "{} API 키가 없습니다. Sorime 설정에서 입력하세요."
 
 #, rust-format
 msgid "Could not read the API key. {}"
 msgstr "API 키를 읽지 못했습니다. {}"
+
+msgid "Sorime was built without local models."
+msgstr "로컬 모델 없이 빌드된 Sorime입니다."
+
+msgid "The local model stopped unexpectedly."
+msgstr "로컬 모델이 갑자기 멈췄습니다."
+
+#, rust-format
+msgid "Could not connect to {}"
+msgstr "{}에 연결하지 못했습니다"
 
 #, rust-format
 msgid "{} is not installed."
@@ -22,10 +200,6 @@ msgstr "{} 파일이 설치되지 않았습니다."
 
 msgid "Dictation"
 msgstr "받아쓰기"
-
-#, rust-format
-msgid "Could not connect to Gemini: {}"
-msgstr "Gemini에 연결할 수 없습니다: {}"
 
 msgid "Dictation is not connected to KWin. Open Sorime Settings to connect it."
 msgstr "받아쓰기가 KWin에 연결되지 않았습니다. Sorime 설정을 열어 연결하세요."
@@ -49,6 +223,41 @@ msgstr "입력할 곳이 없어 남은 글을 클립보드에 복사했습니다
 msgid "Finished"
 msgstr "끝났습니다"
 
+msgid "The download was stopped."
+msgstr "내려받기를 멈췄습니다."
+
+msgid "The download was interrupted. Start it again to continue."
+msgstr "내려받기가 끊겼습니다. 다시 시작하면 이어서 받습니다."
+
+msgid "The downloaded file is damaged. Try again."
+msgstr "내려받은 파일이 손상됐습니다. 다시 시도하세요."
+
+msgid "The model is not downloaded yet. Download it in Sorime Settings."
+msgstr "모델을 아직 내려받지 않았습니다. Sorime 설정에서 내려받으세요."
+
+#, rust-format
+msgid "There is no model file {}"
+msgstr "모델 파일이 없습니다: {}"
+
+#, rust-format
+msgid "Could not run secret-tool: {}"
+msgstr "secret-tool을 실행하지 못했습니다: {}"
+
+#, rust-format
+msgid "Could not read the keyring: {}"
+msgstr "키링을 읽지 못했습니다: {}"
+
+#, rust-format
+msgid "Could not write to the keyring: {}"
+msgstr "키링에 저장하지 못했습니다: {}"
+
+msgid "No graphics card can be used. Choose another device in Sorime Settings."
+msgstr "쓸 수 있는 그래픽 카드가 없습니다. Sorime 설정에서 다른 장치를 고르세요."
+
+#, rust-format
+msgid "The local model failed: {}"
+msgstr "로컬 모델에서 오류가 났습니다: {}"
+
 #, rust-format
 msgid "The settings file cannot be read, so nothing is saved. {}"
 msgstr "설정 파일을 읽지 못해 저장을 멈췄습니다. {}"
@@ -56,6 +265,10 @@ msgstr "설정 파일을 읽지 못해 저장을 멈췄습니다. {}"
 #, rust-format
 msgid "Could not save: {}"
 msgstr "저장하지 못했습니다: {}"
+
+#, rust-format
+msgid "Could not remove the model: {}"
+msgstr "모델을 지우지 못했습니다: {}"
 
 msgid "KWin did not accept the shortcut. Try another key."
 msgstr "KWin이 단축키를 받아들이지 않았습니다. 다른 키를 골라 보세요."
@@ -106,12 +319,18 @@ msgstr "추가"
 msgid "The list is limited to 1,000 words."
 msgstr "단어는 1,000개까지 넣을 수 있습니다."
 
+msgid "Words in the list: %1"
+msgstr "목록에 있는 단어: %1개"
+
 msgid ""
-"Add only names and terms that are often recognized wrong. Works best with up "
-"to 100. Words in the list: %1"
-msgstr ""
-"실제로 자주 틀리는 고유명사와 전문 용어만 넣으세요. 100개 이하일 때 가장 정확"
-"합니다. 지금 %1개입니다."
+"The chosen model does not use this list. Replacements work with every model."
+msgstr "지금 고른 모델은 이 목록을 쓰지 않습니다. 바꾸기 규칙은 모든 모델에서 동작합니다."
+
+msgid "The chosen model gets only the first %1 words."
+msgstr "지금 고른 모델에는 앞의 %1개만 보냅니다."
+
+msgid "Add only names and terms that are often recognized wrong."
+msgstr "자주 틀리는 이름과 용어만 넣으세요."
 
 msgid "Replacements"
 msgstr "바꾸기 규칙"
@@ -184,15 +403,6 @@ msgstr "오류 알림은 꺼도 표시됩니다."
 msgid "Keep the screen unlocked while dictating"
 msgstr "받아쓰는 동안 화면 잠금 방지"
 
-msgid "Try it"
-msgstr "시험"
-
-msgid "Dictate here"
-msgstr "여기에 받아써 보세요"
-
-msgid "Press the button below and speak."
-msgstr "아래 버튼을 누르고 말하면 이곳에 입력됩니다."
-
 msgid "Changes are saved at once and apply to the next dictation."
 msgstr "바꾼 설정은 바로 저장되고 다음 받아쓰기부터 적용됩니다."
 
@@ -202,29 +412,109 @@ msgstr "Sorime 설정"
 msgid "Recognition"
 msgstr "음성 인식"
 
+msgid "Service"
+msgstr "서비스"
+
+msgid "Speech recognition by"
+msgstr "음성 인식 서비스"
+
 msgid "Model"
 msgstr "모델"
+
+msgid "Other file"
+msgstr "다른 파일"
 
 msgid "Other"
 msgstr "직접 입력"
 
+msgid "Path of a GGUF file for transcribe.cpp"
+msgstr "transcribe.cpp용 GGUF 파일 경로"
+
 msgid "Model name"
 msgstr "모델 이름"
 
-msgid "Server address"
-msgstr "서버 주소"
+msgid "Downloading: %1 % of %2"
+msgstr "내려받는 중: %2 중 %1%"
 
-msgid "Command that prints the API key"
-msgstr "API 키를 출력하는 명령"
+msgid "The model is on this computer (%1)."
+msgstr "모델이 이 컴퓨터에 있습니다 (%1)."
 
-msgid "Connecting…"
-msgstr "연결하는 중…"
+msgid "The model has to be downloaded once (%1)."
+msgstr "모델을 한 번 내려받아야 합니다 (%1)."
+
+msgid "Stop"
+msgstr "멈추기"
+
+msgid "Download"
+msgstr "내려받기"
+
+msgid "API key"
+msgstr "API 키"
+
+msgid "Saved in the keyring. Enter another one to replace it."
+msgstr "키링에 저장돼 있습니다. 바꾸려면 새 키를 넣으세요."
+
+msgid "Paste the key here"
+msgstr "여기에 키를 붙여 넣으세요"
+
+msgid "The command below is used instead."
+msgstr "아래 명령이 출력하는 키를 대신 씁니다."
+
+msgid "Remove the API key"
+msgstr "API 키 지우기"
+
+msgid "Get an API key"
+msgstr "API 키 발급받기"
+
+msgid "Server address (base URL)"
+msgstr "서버 주소 (base URL)"
+
+msgid "Command that prints the API key (optional)"
+msgstr "API 키를 출력하는 명령 (선택)"
+
+msgid "Testing..."
+msgstr "시험하는 중..."
+
+msgid "Test the model"
+msgstr "모델 시험"
 
 msgid "Test connection"
 msgstr "연결 시험"
 
+msgid "The first start on a graphics card takes longer."
+msgstr "그래픽 카드에서 처음 시작할 때는 더 오래 걸립니다."
+
 msgid "Checks that the server accepts these settings."
 msgstr "지금 설정을 서버가 받아들이는지 확인합니다."
+
+msgid "Settings of %1"
+msgstr "%1 설정"
+
+msgid ""
+"Only what this model supports is shown. Each service keeps its own settings."
+msgstr "이 모델이 지원하는 기능만 보입니다. 설정은 서비스마다 따로 저장됩니다."
+
+msgid "Try it"
+msgstr "시험"
+
+msgid "Dictate here"
+msgstr "여기에 받아써 보세요"
+
+msgid "Press the button below and speak."
+msgstr "아래 버튼을 누르고 말하면 이곳에 입력됩니다."
+
+msgid "Languages"
+msgstr "언어"
+
+msgid ""
+"This model can prefer one language. With several or none on, it detects the "
+"language, also when you mix them."
+msgstr "이 모델은 우선할 언어를 하나만 고를 수 있습니다. 여러 개를 켜거나 모두 끄면 섞어 말해도 언어를 자동으로 감지합니다."
+
+msgid ""
+"You can mix the languages that are on. With all of them off, the language is "
+"detected."
+msgstr "켠 언어는 섞어 말해도 됩니다. 모두 끄면 자동으로 감지합니다."
 
 msgid "Microphone"
 msgstr "마이크"
@@ -238,40 +528,5 @@ msgstr "시스템 기본 마이크"
 msgid "%1 (not connected)"
 msgstr "%1 (연결 안 됨)"
 
-msgid "Languages"
-msgstr "언어"
 
-msgid ""
-"You can mix the languages that are on. With all of them off, the language is "
-"detected."
-msgstr "켠 언어는 섞어 말해도 됩니다. 모두 끄면 자동으로 감지합니다."
-
-msgid "Start and end of speech"
-msgstr "말의 시작과 끝"
-
-msgid "Silence before text is final (ms)"
-msgstr "확정하기까지 기다리는 침묵 (ms)"
-
-msgid "Automatic"
-msgstr "자동"
-
-msgid "End of speech"
-msgstr "말이 끝났다고 판단하는 정도"
-
-msgid "Patient: pauses to think do not end it"
-msgstr "천천히: 생각하며 쉬어도 이어서 받아씀"
-
-msgid "Quick: a short pause ends it"
-msgstr "빠르게: 짧게 멈춰도 바로 확정"
-
-msgid "Start of speech"
-msgstr "말이 시작됐다고 판단하는 정도"
-
-msgid "Less sensitive: noisy places"
-msgstr "둔하게: 시끄러운 곳"
-
-msgid "More sensitive: quiet voice"
-msgstr "예민하게: 작은 목소리"
-
-msgid "Shortest speech to recognize (ms)"
-msgstr "말로 인정하는 최소 길이 (ms)"
+#, rust-format

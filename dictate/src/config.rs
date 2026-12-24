@@ -1,25 +1,21 @@
 //! `~/.config/sorime.toml`, written by the settings application and read at every start.
 
-use crate::i18n::{tr, trf};
+use crate::{
+    catalog::{self, Kind, PROVIDERS, Provider},
+    i18n::trf,
+    protocol, secret,
+};
 use serde::{Deserialize, Serialize};
 use std::{
+    collections::BTreeMap,
     env, fs, io,
     os::unix::fs::OpenOptionsExt,
     path::{Path, PathBuf},
     process::Command,
 };
 
-/// The server refuses a longer list.
+/// The longest list that any provider accepts.
 pub const MAX_VOCABULARY: usize = 1000;
-
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
-#[serde(rename_all = "lowercase")]
-pub enum Sensitivity {
-    #[default]
-    Default,
-    Low,
-    High,
-}
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Replacement {
@@ -27,26 +23,30 @@ pub struct Replacement {
     pub to: String,
 }
 
-#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+/// Settings of one provider. They stay when another provider is chosen.
+#[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
+#[serde(default)]
+pub struct ProviderConfig {
+    /// Empty: the first model of the catalog. For local models also a path to a GGUF file.
+    pub model: String,
+    /// Empty: the server of the provider.
+    pub base_url: String,
+    /// Shell command that prints the API key. Empty: the key is in the keyring.
+    pub api_key_command: String,
+    /// Values of `catalog::Setting`.
+    pub settings: toml::Table,
+}
+
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 #[serde(default)]
 pub struct Config {
-    pub url: String,
-    pub model: String,
-    /// BCP-47 codes. Empty: detected by the server.
+    /// Id in the catalog.
+    pub provider: String,
+    /// BCP-47 codes. Empty: detected.
     pub languages: Vec<String>,
-    /// Shell command that prints the API key.
-    pub api_key_command: String,
     /// PipeWire source name. None: the default microphone.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub source: Option<String>,
-    /// Silence that ends a segment. None: decided by the server.
-    #[serde(skip_serializing_if = "Option::is_none")]
-    pub silence_ms: Option<u32>,
-    /// Speech needed before a segment begins. None: decided by the server.
-    #[serde(skip_serializing_if = "Option::is_none")]
-    pub prefix_padding_ms: Option<u32>,
-    pub start_sensitivity: Sensitivity,
-    pub end_sensitivity: Sensitivity,
     /// Show text that may still change while speaking.
     pub interim: bool,
     pub notifications: bool,
@@ -57,28 +57,52 @@ pub struct Config {
     pub input_method: Option<String>,
     pub vocabulary: Vec<String>,
     pub replacements: Vec<Replacement>,
+    pub providers: BTreeMap<String, ProviderConfig>,
 }
 
 impl Default for Config {
     fn default() -> Self {
         Self {
-            url: "wss://generativelanguage.googleapis.com/ws/google.ai.generativelanguage.v1beta.GenerativeService.BidiGenerateContent".into(),
-            model: "gemini-3.5-transcribe-live".into(),
+            provider: PROVIDERS[0].id.into(),
             languages: Vec::new(),
-            api_key_command: String::new(),
             source: None,
-            silence_ms: None,
-            prefix_padding_ms: None,
-            start_sensitivity: Sensitivity::Default,
-            end_sensitivity: Sensitivity::Default,
             interim: true,
             notifications: true,
             keep_awake: true,
             input_method: None,
             vocabulary: Vec::new(),
             replacements: Vec::new(),
+            providers: BTreeMap::new(),
         }
     }
+}
+
+/// Version 0.1 knew only Gemini and had its settings at the top level.
+fn migrate(table: &mut toml::Table) {
+    const SETTINGS: [&str; 4] = ["silence_ms", "prefix_padding_ms", "start_sensitivity", "end_sensitivity"];
+    if table.contains_key("provider") || table.contains_key("providers") {
+        return;
+    }
+    let mut settings = toml::Table::new();
+    for key in SETTINGS {
+        if let Some(value) = table.remove(key).filter(|v| v.as_str() != Some("default")) {
+            settings.insert(key.into(), value);
+        }
+    }
+    let mut gemini = toml::Table::new();
+    for (old, new) in [("url", "base_url"), ("model", "model"), ("api_key_command", "api_key_command")] {
+        if let Some(value) = table.remove(old) {
+            gemini.insert(new.into(), value);
+        }
+    }
+    if let Some(toml::Value::String(url)) = gemini.get_mut("base_url") {
+        let base = url.strip_suffix(protocol::GEMINI_PATH).unwrap_or(url).replacen("wss://", "https://", 1);
+        *url = if base == PROVIDERS[0].base_url { String::new() } else { base };
+    }
+    gemini.insert("settings".into(), settings.into());
+    let mut providers = toml::Table::new();
+    providers.insert(PROVIDERS[0].id.into(), gemini.into());
+    table.insert("providers".into(), providers.into());
 }
 
 pub fn path() -> PathBuf {
@@ -90,7 +114,7 @@ impl Config {
     /// A missing file means the defaults.
     pub fn load(path: &Path) -> Result<Self, String> {
         match fs::read_to_string(path) {
-            Ok(text) => toml::from_str(&text).map_err(|e| format!("{}: {}", path.display(), e.message())),
+            Ok(text) => Self::parse(&text).map_err(|e| format!("{}: {}", path.display(), e.message())),
             Err(e) if e.kind() == io::ErrorKind::NotFound => Ok(Self::default()),
             Err(e) => Err(format!("{}: {e}", path.display())),
         }
@@ -111,11 +135,61 @@ impl Config {
         fs::rename(new, path)
     }
 
-    pub fn api_key(&self) -> Result<String, String> {
-        if self.api_key_command.trim().is_empty() {
-            return Err(tr("The command that prints the API key is not set."));
+    fn parse(text: &str) -> Result<Self, toml::de::Error> {
+        let mut table: toml::Table = toml::from_str(text)?;
+        migrate(&mut table);
+        table.try_into()
+    }
+
+    /// The chosen provider.
+    pub fn provider(&self) -> Result<&'static Provider, String> {
+        catalog::provider(&self.provider).ok_or_else(|| trf("Unknown provider: {}", &self.provider))
+    }
+
+    /// The part of the settings that the chosen model understands.
+    pub fn session(&self) -> Result<Session, String> {
+        let provider = self.provider()?;
+        let own = self.providers.get(provider.id).cloned().unwrap_or_default();
+        let or_default = |value: String, default: &str| match value.trim() {
+            "" => default.to_owned(),
+            value => value.to_owned(),
+        };
+        let model = or_default(own.model, provider.models[0]);
+        let mut settings = toml::Table::new();
+        for s in provider.settings(&model) {
+            match (own.settings.get(s.key), &s.kind) {
+                (Some(value), _) => drop(settings.insert(s.key.into(), value.clone())),
+                (None, Kind::Switch { default }) => drop(settings.insert(s.key.into(), (*default).into())),
+                (None, _) => {}
+            }
         }
-        let output = Command::new("sh").arg("-c").arg(&self.api_key_command).output().map_err(|e| e.to_string())?;
+        Ok(Session {
+            base_url: or_default(own.base_url, provider.base_url),
+            words: self.vocabulary.iter().take(provider.word_limit(&model)).cloned().collect(),
+            languages: self.languages.clone(),
+            interim: self.interim,
+            provider,
+            model,
+            settings,
+        })
+    }
+
+    /// Empty for local models and for servers of the user that need none.
+    pub fn api_key(&self) -> Result<String, String> {
+        let provider = self.provider()?;
+        let own = self.providers.get(provider.id);
+        let command = own.map_or("", |p| p.api_key_command.trim());
+        if provider.is_local() {
+            return Ok(String::new());
+        }
+        if command.is_empty() {
+            return match secret::load(provider.id)? {
+                Some(key) => Ok(key),
+                None if own.is_some_and(|p| !p.base_url.trim().is_empty()) => Ok(String::new()),
+                None => Err(trf("There is no API key for {}. Enter it in Sorime Settings.", provider.name)),
+            };
+        }
+        let output = Command::new("sh").arg("-c").arg(command).output().map_err(|e| e.to_string())?;
         let key = String::from_utf8_lossy(&output.stdout).trim().to_owned();
         if !output.status.success() || key.is_empty() {
             let error = String::from_utf8_lossy(&output.stderr);
@@ -128,6 +202,60 @@ impl Config {
     /// words. Korean particles directly behind a word do not prevent a match.
     pub fn replace(&self, text: &str) -> String {
         self.replacements.iter().filter(|r| !r.from.is_empty()).fold(text.to_owned(), |text, r| replace(&text, &r.from, &r.to))
+    }
+}
+
+/// What a connection needs to know.
+#[derive(Clone)]
+pub struct Session {
+    pub provider: &'static Provider,
+    pub model: String,
+    pub base_url: String,
+    pub languages: Vec<String>,
+    pub words: Vec<String>,
+    pub interim: bool,
+    settings: toml::Table,
+}
+
+impl Session {
+    pub fn text(&self, key: &str) -> Option<&str> {
+        self.settings.get(key)?.as_str().map(str::trim).filter(|t| !t.is_empty())
+    }
+
+    pub fn number(&self, key: &str) -> Option<f64> {
+        let value = self.settings.get(key)?;
+        value.as_float().or_else(|| value.as_integer().map(|i| i as f64))
+    }
+
+    pub fn integer(&self, key: &str) -> Option<i64> {
+        self.number(key).map(|n| n.round() as i64)
+    }
+
+    pub fn flag(&self, key: &str) -> bool {
+        self.settings.get(key).and_then(toml::Value::as_bool).unwrap_or(false)
+    }
+
+    /// ISO 639 codes of the languages, each once.
+    pub fn base_languages(&self) -> Vec<&str> {
+        let mut bases = Vec::new();
+        for code in &self.languages {
+            let base = match code.split('-').next().unwrap_or(code) {
+                "cmn" => "zh",
+                base => base,
+            };
+            if !bases.contains(&base) {
+                bases.push(base);
+            }
+        }
+        bases
+    }
+
+    /// The language, if there is only one.
+    pub fn only_language(&self) -> Option<&str> {
+        match self.base_languages()[..] {
+            [language] => Some(language),
+            _ => None,
+        }
     }
 }
 
@@ -170,14 +298,36 @@ mod tests {
     }
 
     #[test]
-    fn old_file_and_round_trip() {
-        let old = "url = \"wss://x\"\nmodel = \"m\"\nlanguages = [\"ko-KR\"]\napi_key_command = \"echo k\"\n";
-        let mut config: Config = toml::from_str(old).unwrap();
-        assert!(config.interim && config.vocabulary.is_empty() && config.source.is_none());
-        config.silence_ms = Some(700);
-        config.end_sensitivity = Sensitivity::Low;
-        config.vocabulary = vec!["\"따옴표\" \\ 단어".into()];
-        config.replacements = vec![Replacement { from: "깃허브".into(), to: "GitHub".into() }];
-        assert_eq!(toml::from_str::<Config>(&toml::to_string(&config).unwrap()).unwrap(), config);
+    fn old_file_moves_to_gemini() {
+        let old = "url = \"wss://proxy.example/gemini/ws/google.ai.generativelanguage.v1beta.GenerativeService.BidiGenerateContent\"\n\
+                   model = \"m\"\nlanguages = [\"ko-KR\"]\napi_key_command = \"echo k\"\n\
+                   silence_ms = 700\nstart_sensitivity = \"default\"\nend_sensitivity = \"low\"\n";
+        let config = Config::parse(old).unwrap();
+        assert_eq!(config.languages, ["ko-KR"]);
+        let session = config.session().unwrap();
+        assert_eq!((session.model.as_str(), session.base_url.as_str()), ("m", "https://proxy.example/gemini"));
+        assert_eq!((session.integer("silence_ms"), session.text("end_sensitivity")), (Some(700), Some("low")));
+        assert_eq!(session.text("start_sensitivity"), None);
+        assert_eq!(config.api_key().unwrap(), "k");
+        assert_eq!(Config::parse(&toml::to_string(&config).unwrap()).unwrap(), config);
+    }
+
+    #[test]
+    fn session_has_only_what_the_model_knows() {
+        let text = "provider = \"deepgram\"\nvocabulary = [\"a\"]\n[providers.deepgram]\nmodel = \"flux-general-multi\"\n\
+                    [providers.deepgram.settings]\nsilence_ms = 300\neot_threshold = 0.8\n";
+        let mut config = Config::parse(text).unwrap();
+        let session = config.session().unwrap();
+        assert_eq!((session.number("silence_ms"), session.number("eot_threshold")), (None, Some(0.8)));
+        assert_eq!(session.words, ["a"]);
+        config.provider = catalog::LOCAL.into();
+        assert!(config.session().unwrap().words.is_empty());
+    }
+
+    #[test]
+    fn languages_are_reduced_to_their_base() {
+        let config = Config { languages: ["en-US", "en-GB", "cmn-Hans-CN"].map(Into::into).into(), ..Config::default() };
+        assert_eq!(config.session().unwrap().base_languages(), ["en", "zh"]);
+        assert_eq!(config.session().unwrap().only_language(), None);
     }
 }

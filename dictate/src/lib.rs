@@ -1,4 +1,9 @@
+pub mod catalog;
 pub mod config;
-pub mod gemini;
+pub mod connection;
 pub mod i18n;
 pub mod input_method;
+pub mod models;
+pub mod protocol;
+pub mod secret;
+pub mod vad;

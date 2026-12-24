@@ -5,13 +5,25 @@ use core::pin::Pin;
 use cxx_qt::{CxxQtType, Threading};
 use cxx_qt_lib::{QString, QStringList};
 use sorime::{
-    config::{self, Config, MAX_VOCABULARY, Replacement, Sensitivity},
-    gemini,
+    catalog::{self, Kind, Languages, PROVIDERS},
+    config::{self, Config, MAX_VOCABULARY, ProviderConfig, Replacement},
+    connection,
     i18n::{self, trf},
-    input_method,
+    input_method, models, secret,
 };
 use serde::Deserialize;
-use std::{env, fmt::Display, process::Command, thread};
+use serde_json::json;
+use std::{
+    collections::BTreeMap,
+    env,
+    fmt::Display,
+    process::Command,
+    sync::{
+        Arc,
+        atomic::{AtomicBool, Ordering},
+    },
+    thread,
+};
 
 #[cxx_qt::bridge]
 pub mod qobject {
@@ -35,15 +47,21 @@ pub mod qobject {
         #[qobject]
         #[qml_element]
         #[qml_singleton]
-        #[qproperty(QString, url)]
+        #[qproperty(QString, providers)]
+        #[qproperty(QString, provider)]
         #[qproperty(QString, model)]
+        #[qproperty(QString, base_url)]
+        #[qproperty(QString, settings)]
+        #[qproperty(bool, one_language)]
+        #[qproperty(i32, word_limit)]
+        #[qproperty(bool, has_key)]
+        #[qproperty(f64, model_bytes)]
+        #[qproperty(bool, model_ready)]
+        #[qproperty(bool, downloading)]
+        #[qproperty(f64, downloaded)]
         #[qproperty(QStringList, languages)]
         #[qproperty(QString, api_key_command)]
         #[qproperty(QString, source)]
-        #[qproperty(i32, silence_ms)]
-        #[qproperty(i32, prefix_padding_ms)]
-        #[qproperty(i32, start_sensitivity)]
-        #[qproperty(i32, end_sensitivity)]
         #[qproperty(bool, interim)]
         #[qproperty(bool, notifications)]
         #[qproperty(bool, keep_awake)]
@@ -74,6 +92,29 @@ pub mod qobject {
 
         #[qinvokable]
         fn save(self: Pin<&mut Self>);
+
+        #[qinvokable]
+        fn change_provider(self: Pin<&mut Self>, id: &QString);
+
+        #[qinvokable]
+        fn change_model(self: Pin<&mut Self>, model: &QString);
+
+        /// Changes a setting of the model. The value is JSON, `null` for the default.
+        #[qinvokable]
+        fn change_setting(self: Pin<&mut Self>, key: &QString, value: &QString);
+
+        /// Puts the API key of the provider into the keyring. An empty one removes it.
+        #[qinvokable]
+        fn store_key(self: Pin<&mut Self>, key: &QString);
+
+        #[qinvokable]
+        fn download_model(self: Pin<&mut Self>);
+
+        #[qinvokable]
+        fn stop_download(self: Pin<&mut Self>);
+
+        #[qinvokable]
+        fn remove_model(self: Pin<&mut Self>);
 
         /// Words separated by commas. Returns whether all of them are in the list now.
         #[qinvokable]
@@ -113,17 +154,30 @@ pub mod qobject {
 
 #[derive(Default)]
 pub struct BackendRust {
-    url: QString,
+    /// JSON list of the catalog.
+    providers: QString,
+    provider: QString,
+    /// These belong to the chosen provider.
     model: QString,
-    languages: QStringList,
+    base_url: QString,
     api_key_command: QString,
+    /// JSON list of what the chosen model can do. Not updated by `change_setting`: the window
+    /// already shows the new value.
+    settings: QString,
+    one_language: bool,
+    word_limit: i32,
+    has_key: bool,
+    /// 0 unless the model can be downloaded.
+    model_bytes: f64,
+    model_ready: bool,
+    downloading: bool,
+    /// Part of the file, 0 to 1.
+    downloaded: f64,
+    stop_download: Arc<AtomicBool>,
+    /// Settings of all providers. `model`, `base_url` and `api_key_command` are copied back by `config`.
+    all: BTreeMap<String, ProviderConfig>,
+    languages: QStringList,
     source: QString,
-    /// 0: decided by the server.
-    silence_ms: i32,
-    prefix_padding_ms: i32,
-    /// Index of `SENSITIVITIES`.
-    start_sensitivity: i32,
-    end_sensitivity: i32,
     interim: bool,
     notifications: bool,
     keep_awake: bool,
@@ -147,8 +201,6 @@ pub struct BackendRust {
     loaded: bool,
 }
 
-const SENSITIVITIES: [Sensitivity; 3] = [Sensitivity::Default, Sensitivity::Low, Sensitivity::High];
-
 fn list(items: impl IntoIterator<Item = impl AsRef<str>>) -> QStringList {
     items.into_iter().map(|s| QString::from(s.as_ref())).collect()
 }
@@ -157,24 +209,53 @@ fn strings(list: &QStringList) -> Vec<String> {
     list.iter().map(ToString::to_string).collect()
 }
 
-fn index(value: Sensitivity) -> i32 {
-    SENSITIVITIES.iter().position(|s| *s == value).unwrap_or(0) as i32
+fn providers() -> String {
+    let providers = PROVIDERS.iter().map(|p| {
+        json!({
+            "id": p.id, "name": i18n::tr(p.name), "baseUrl": p.base_url, "keyPage": p.key_page,
+            "models": p.models, "local": p.is_local(),
+        })
+    });
+    json!(providers.collect::<Vec<_>>()).to_string()
+}
+
+fn settings(provider: &catalog::Provider, model: &str, values: &toml::Table) -> String {
+    let settings = provider.settings(model).map(|s| {
+        let mut entry = json!({
+            "key": s.key, "label": i18n::tr(s.label), "hint": i18n::tr(s.hint), "value": values.get(s.key),
+        });
+        let details = match s.kind {
+            Kind::Switch { default } => json!({ "kind": "switch", "default": default }),
+            Kind::Choice(choices) => json!({
+                "kind": "choice",
+                "values": choices.iter().map(|c| c.0).collect::<Vec<_>>(),
+                "labels": choices.iter().map(|c| i18n::tr(c.1)).collect::<Vec<_>>(),
+            }),
+            Kind::Number { min, max, step, decimals } => {
+                json!({ "kind": "number", "min": min, "max": max, "step": step, "decimals": decimals })
+            }
+            Kind::Text => json!({ "kind": "text" }),
+        };
+        if let (Some(entry), serde_json::Value::Object(details)) = (entry.as_object_mut(), details) {
+            entry.extend(details);
+        }
+        entry
+    });
+    json!(settings.collect::<Vec<_>>()).to_string()
 }
 
 impl BackendRust {
     fn config(&self) -> Config {
-        let optional = |ms: i32| u32::try_from(ms).ok().filter(|ms| *ms > 0);
-        let sensitivity = |i: i32| SENSITIVITIES.get(i as usize).copied().unwrap_or_default();
+        let mut providers = self.all.clone();
+        let own = providers.entry(self.provider.to_string()).or_default();
+        own.model = self.model.to_string().trim().into();
+        own.base_url = self.base_url.to_string().trim().into();
+        own.api_key_command = self.api_key_command.to_string().trim().into();
+        providers.retain(|_, p| *p != ProviderConfig::default());
         Config {
-            url: self.url.to_string().trim().into(),
-            model: self.model.to_string().trim().into(),
+            provider: self.provider.to_string(),
             languages: strings(&self.languages),
-            api_key_command: self.api_key_command.to_string(),
             source: Some(self.source.to_string()).filter(|s| !s.is_empty()),
-            silence_ms: optional(self.silence_ms),
-            prefix_padding_ms: optional(self.prefix_padding_ms),
-            start_sensitivity: sensitivity(self.start_sensitivity),
-            end_sensitivity: sensitivity(self.end_sensitivity),
             interim: self.interim,
             notifications: self.notifications,
             keep_awake: self.keep_awake,
@@ -185,6 +266,7 @@ impl BackendRust {
                 .zip(strings(&self.replacement_to))
                 .map(|(from, to)| Replacement { from, to })
                 .collect(),
+            providers,
         }
     }
 }
@@ -211,12 +293,9 @@ fn block_on<T, E: Display>(work: impl Future<Output = Result<T, E>>) -> Result<T
 }
 
 fn test(config: &Config) -> Result<(), String> {
+    let session = config.session()?;
     let key = config.api_key()?;
-    block_on(async {
-        let mut ws = gemini::connect(config, &key).await.map_err(|e| e.message().to_owned())?;
-        let _ = ws.close(None).await;
-        Ok::<_, String>(())
-    })
+    block_on(connection::check(&session, &key))
 }
 
 impl qobject::Backend {
@@ -229,15 +308,8 @@ impl qobject::Backend {
             Ok(c) => {
                 self.as_mut().rust_mut().loaded = true;
                 self.as_mut().set_error(QString::default());
-                self.as_mut().set_url(QString::from(&c.url));
-                self.as_mut().set_model(QString::from(&c.model));
                 self.as_mut().set_languages(list(&c.languages));
-                self.as_mut().set_api_key_command(QString::from(&c.api_key_command));
                 self.as_mut().set_source(QString::from(c.source.as_deref().unwrap_or_default()));
-                self.as_mut().set_silence_ms(c.silence_ms.unwrap_or(0) as i32);
-                self.as_mut().set_prefix_padding_ms(c.prefix_padding_ms.unwrap_or(0) as i32);
-                self.as_mut().set_start_sensitivity(index(c.start_sensitivity));
-                self.as_mut().set_end_sensitivity(index(c.end_sensitivity));
                 self.as_mut().set_interim(c.interim);
                 self.as_mut().set_notifications(c.notifications);
                 self.as_mut().set_keep_awake(c.keep_awake);
@@ -245,6 +317,9 @@ impl qobject::Backend {
                 self.as_mut().set_vocabulary(list(&c.vocabulary));
                 self.as_mut().set_replacement_from(list(c.replacements.iter().map(|r| &r.from)));
                 self.as_mut().set_replacement_to(list(c.replacements.iter().map(|r| &r.to)));
+                self.as_mut().set_providers(QString::from(&providers()));
+                self.as_mut().rust_mut().all = c.providers;
+                self.as_mut().show_provider(&c.provider);
             }
             Err(e) => {
                 self.as_mut().rust_mut().loaded = false;
@@ -279,6 +354,134 @@ impl qobject::Backend {
         let message = error.map_or_else(QString::default, |e| QString::from(&trf("Could not save: {}", e)));
         self.as_mut().set_error(message);
         self.set_test_result(QString::default());
+    }
+
+    /// Shows the stored settings of a provider.
+    fn show_provider(mut self: Pin<&mut Self>, id: &str) {
+        let provider = catalog::provider(id).unwrap_or(&PROVIDERS[0]);
+        let own = self.all.get(provider.id).cloned().unwrap_or_default();
+        let model = if own.model.is_empty() { provider.models[0] } else { &own.model };
+        let changed = self.provider.to_string() != provider.id;
+        self.as_mut().set_provider(QString::from(provider.id));
+        self.as_mut().set_base_url(QString::from(&own.base_url));
+        self.as_mut().set_api_key_command(QString::from(&own.api_key_command));
+        self.as_mut().set_model(QString::from(model));
+        self.as_mut().set_one_language(provider.languages == Languages::One);
+        self.as_mut().set_word_limit(provider.word_limit(model) as i32);
+        self.as_mut().set_settings(QString::from(&settings(provider, model, &own.settings)));
+        let file = models::model(model).filter(|_| provider.is_local());
+        self.as_mut().set_model_bytes(file.map_or(0.0, |f| f.bytes as f64));
+        self.as_mut().set_model_ready(file.is_none_or(|f| f.is_downloaded()));
+        // Not each time the window is activated: closing a password dialog of the keyring does that.
+        if changed && !provider.is_local() {
+            self.look_up_key(provider.id);
+        }
+    }
+
+    /// The keyring may ask for its password, so the window does not wait for it.
+    fn look_up_key(mut self: Pin<&mut Self>, provider: &'static str) {
+        self.as_mut().set_has_key(false);
+        let qt = self.qt_thread();
+        thread::spawn(move || {
+            let found = secret::load(provider).is_ok_and(|k| k.is_some());
+            let _ = qt.queue(move |mut this| {
+                if this.provider.to_string() == provider {
+                    this.as_mut().set_has_key(found);
+                }
+            });
+        });
+    }
+
+    fn change_provider(mut self: Pin<&mut Self>, id: &QString) {
+        self.as_mut().keep_provider();
+        self.as_mut().show_provider(&id.to_string());
+        self.save();
+    }
+
+    fn change_model(mut self: Pin<&mut Self>, model: &QString) {
+        self.as_mut().set_model(model.clone());
+        self.as_mut().keep_provider();
+        let provider = self.provider.to_string();
+        self.as_mut().show_provider(&provider);
+        self.save();
+    }
+
+    /// Copies the shown settings to those of all providers.
+    fn keep_provider(self: Pin<&mut Self>) {
+        let all = self.config().providers;
+        self.rust_mut().all = all;
+    }
+
+    fn change_setting(mut self: Pin<&mut Self>, key: &QString, value: &QString) {
+        let value: Option<toml::Value> = serde_json::from_str(&value.to_string()).ok().flatten();
+        let provider = self.provider.to_string();
+        let mut rust = self.as_mut().rust_mut();
+        let settings = &mut rust.all.entry(provider).or_default().settings;
+        match value {
+            Some(value) => drop(settings.insert(key.to_string(), value)),
+            None => drop(settings.remove(&key.to_string())),
+        }
+        self.save();
+    }
+
+    fn store_key(self: Pin<&mut Self>, key: &QString) {
+        let (provider, key) = (self.provider.to_string(), key.to_string().trim().to_owned());
+        let qt = self.qt_thread();
+        thread::spawn(move || {
+            let result = secret::store(&provider, &key);
+            let _ = qt.queue(move |mut this| {
+                this.as_mut().set_test_result(QString::default());
+                match result {
+                    Ok(()) if this.provider.to_string() == provider => this.as_mut().set_has_key(!key.is_empty()),
+                    Ok(()) => {}
+                    Err(e) => this.as_mut().set_error(QString::from(&e)),
+                }
+            });
+        });
+    }
+
+    fn download_model(mut self: Pin<&mut Self>) {
+        let Some(model) = models::model(&self.model.to_string()).filter(|_| !self.downloading) else { return };
+        let stop = Arc::new(AtomicBool::new(false));
+        self.as_mut().rust_mut().stop_download = stop.clone();
+        self.as_mut().set_error(QString::default());
+        self.as_mut().set_downloaded(0.0);
+        self.as_mut().set_downloading(true);
+        let qt = self.qt_thread();
+        thread::spawn(move || {
+            let mut shown = 0;
+            let result = model.download(|bytes| {
+                let part = bytes * 1000 / model.bytes;
+                if part != shown {
+                    shown = part;
+                    let _ = qt.queue(move |mut this| this.as_mut().set_downloaded(part as f64 / 1000.0));
+                }
+                !stop.load(Ordering::Relaxed)
+            });
+            let _ = qt.queue(move |mut this| {
+                this.as_mut().set_downloading(false);
+                if let Err(e) = result
+                    && !stop.load(Ordering::Relaxed)
+                {
+                    this.as_mut().set_error(QString::from(&e));
+                }
+                if this.model.to_string() == model.id {
+                    this.as_mut().set_model_ready(model.is_downloaded());
+                }
+            });
+        });
+    }
+
+    fn stop_download(self: Pin<&mut Self>) {
+        self.stop_download.store(true, Ordering::Relaxed);
+    }
+
+    fn remove_model(mut self: Pin<&mut Self>) {
+        let Some(model) = models::model(&self.model.to_string()) else { return };
+        if let Err(e) = model.remove() {
+            self.as_mut().set_error(QString::from(&trf("Could not remove the model: {}", e)));
+        }
+        self.set_model_ready(model.is_downloaded());
     }
 
     fn add_words(mut self: Pin<&mut Self>, text: &QString) -> bool {

@@ -6,6 +6,7 @@ fn main() {
         "qml/ErrorBanner.qml",
         "qml/GeneralPage.qml",
         "qml/RecognitionPage.qml",
+            "qml/SettingDelegate.qml",
         "qml/DictionaryPage.qml",
     ]))
     .crate_include_root(Some("src".into()))

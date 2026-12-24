@@ -1,12 +1,14 @@
-# Translation template of Sorime.
+# SOME DESCRIPTIVE TITLE.
+# Copyright (C) YEAR THE PACKAGE'S COPYRIGHT HOLDER
 # This file is distributed under the same license as the sorime package.
+# FIRST AUTHOR <EMAIL@ADDRESS>, YEAR.
 #
 #, fuzzy
 msgid ""
 msgstr ""
 "Project-Id-Version: sorime\n"
 "Report-Msgid-Bugs-To: \n"
-"POT-Creation-Date: 2026-12-24 23:34+0900\n"
+"POT-Creation-Date: 2026-12-25 01:08+0900\n"
 "PO-Revision-Date: YEAR-MO-DA HO:MI+ZONE\n"
 "Last-Translator: FULL NAME <EMAIL@ADDRESS>\n"
 "Language-Team: LANGUAGE <LL@li.org>\n"
@@ -15,11 +17,189 @@ msgstr ""
 "Content-Type: text/plain; charset=UTF-8\n"
 "Content-Transfer-Encoding: 8bit\n"
 
-msgid "The command that prints the API key is not set."
+msgid "Context"
+msgstr ""
+
+msgid "What you talk about, in your own words."
+msgstr ""
+
+msgid "Silence before text is final (ms)"
+msgstr ""
+
+msgid "Higher values ignore more noise, but also quiet speech."
+msgstr ""
+
+msgid "Hide profanity"
+msgstr ""
+
+msgid "Write numbers as digits"
+msgstr ""
+
+msgid "Remove filler words"
+msgstr ""
+
+msgid "Leaves out sounds such as “um”, and false starts."
+msgstr ""
+
+msgid "Delay"
+msgstr ""
+
+msgid "A longer delay makes the text more accurate."
+msgstr ""
+
+msgid "Certainty that you finished"
+msgstr ""
+
+msgid "Lower values make text final sooner, but may cut a sentence at a pause."
+msgstr ""
+
+msgid "Longest pause (ms)"
+msgstr ""
+
+msgid "Text becomes final after this silence in any case."
+msgstr ""
+
+msgid "End of speech"
+msgstr ""
+
+msgid "Automatic"
+msgstr ""
+
+msgid "Patient: pauses to think do not end it"
+msgstr ""
+
+msgid "Quick: a short pause ends it"
+msgstr ""
+
+msgid "Start of speech"
+msgstr ""
+
+msgid "Less sensitive: noisy places"
+msgstr ""
+
+msgid "More sensitive: quiet voice"
+msgstr ""
+
+msgid "Shortest speech to recognize (ms)"
+msgstr ""
+
+msgid "Minimal"
+msgstr ""
+
+msgid "Low"
+msgstr ""
+
+msgid "Medium"
+msgstr ""
+
+msgid "High"
+msgstr ""
+
+msgid "Very high"
+msgstr ""
+
+msgid "Noise reduction"
+msgstr ""
+
+msgid "Off"
+msgstr ""
+
+msgid "Headset"
+msgstr ""
+
+msgid "Laptop or room microphone"
+msgstr ""
+
+msgid ""
+"Lets a model judge pauses. Lower values make text final sooner, but may cut "
+"a sentence at a pause."
+msgstr ""
+
+msgid "Noise filter"
+msgstr ""
+
+msgid "Write numbers and currencies in their usual form"
+msgstr ""
+
+msgid "Works with one chosen language, and not with Korean."
+msgstr ""
+
+msgid "Format text"
+msgstr ""
+
+msgid "Punctuation, and the usual form of dates and amounts."
+msgstr ""
+
+msgid "Mix languages within a sentence"
+msgstr ""
+
+msgid ""
+"Turn it off if you speak one language: short phrases become more accurate."
+msgstr ""
+
+msgid "Judge pauses by meaning"
+msgstr ""
+
+msgid ""
+"Text becomes final when the sentence is complete, not only after a silence."
+msgstr ""
+
+msgid "Ignore voices in the background"
+msgstr ""
+
+msgid "Only the chosen languages"
+msgstr ""
+
+msgid "Never writes another language."
+msgstr ""
+
+msgid "Higher values make text final sooner."
+msgstr ""
+
+msgid "Faster final text"
+msgstr ""
+
+msgid "Higher levels are faster and slightly less accurate."
+msgstr ""
+
+msgid "This computer"
+msgstr ""
+
+msgid "Time between updates while speaking (ms)"
+msgstr ""
+
+msgid "Longer times need less computing power."
+msgstr ""
+
+msgid "Compute on"
+msgstr ""
+
+msgid "Graphics card"
+msgstr ""
+
+msgid "Processor"
+msgstr ""
+
+#, rust-format
+msgid "Unknown provider: {}"
+msgstr ""
+
+#, rust-format
+msgid "There is no API key for {}. Enter it in Sorime Settings."
 msgstr ""
 
 #, rust-format
 msgid "Could not read the API key. {}"
+msgstr ""
+
+msgid "Sorime was built without local models."
+msgstr ""
+
+msgid "The local model stopped unexpectedly."
+msgstr ""
+
+#, rust-format
+msgid "Could not connect to {}"
 msgstr ""
 
 #, rust-format
@@ -27,10 +207,6 @@ msgid "{} is not installed."
 msgstr ""
 
 msgid "Dictation"
-msgstr ""
-
-#, rust-format
-msgid "Could not connect to Gemini: {}"
 msgstr ""
 
 msgid "Dictation is not connected to KWin. Open Sorime Settings to connect it."
@@ -55,12 +231,51 @@ msgstr ""
 msgid "Finished"
 msgstr ""
 
+msgid "The download was stopped."
+msgstr ""
+
+msgid "The download was interrupted. Start it again to continue."
+msgstr ""
+
+msgid "The downloaded file is damaged. Try again."
+msgstr ""
+
+msgid "The model is not downloaded yet. Download it in Sorime Settings."
+msgstr ""
+
+#, rust-format
+msgid "There is no model file {}"
+msgstr ""
+
+#, rust-format
+msgid "Could not run secret-tool: {}"
+msgstr ""
+
+#, rust-format
+msgid "Could not read the keyring: {}"
+msgstr ""
+
+#, rust-format
+msgid "Could not write to the keyring: {}"
+msgstr ""
+
+msgid "No graphics card can be used. Choose another device in Sorime Settings."
+msgstr ""
+
+#, rust-format
+msgid "The local model failed: {}"
+msgstr ""
+
 #, rust-format
 msgid "The settings file cannot be read, so nothing is saved. {}"
 msgstr ""
 
 #, rust-format
 msgid "Could not save: {}"
+msgstr ""
+
+#, rust-format
+msgid "Could not remove the model: {}"
 msgstr ""
 
 msgid "KWin did not accept the shortcut. Try another key."
@@ -111,9 +326,17 @@ msgstr ""
 msgid "The list is limited to 1,000 words."
 msgstr ""
 
+msgid "Words in the list: %1"
+msgstr ""
+
 msgid ""
-"Add only names and terms that are often recognized wrong. Works best with up "
-"to 100. Words in the list: %1"
+"The chosen model does not use this list. Replacements work with every model."
+msgstr ""
+
+msgid "The chosen model gets only the first %1 words."
+msgstr ""
+
+msgid "Add only names and terms that are often recognized wrong."
 msgstr ""
 
 msgid "Replacements"
@@ -183,15 +406,6 @@ msgstr ""
 msgid "Keep the screen unlocked while dictating"
 msgstr ""
 
-msgid "Try it"
-msgstr ""
-
-msgid "Dictate here"
-msgstr ""
-
-msgid "Press the button below and speak."
-msgstr ""
-
 msgid "Changes are saved at once and apply to the next dictation."
 msgstr ""
 
@@ -201,28 +415,108 @@ msgstr ""
 msgid "Recognition"
 msgstr ""
 
+msgid "Service"
+msgstr ""
+
+msgid "Speech recognition by"
+msgstr ""
+
 msgid "Model"
+msgstr ""
+
+msgid "Other file"
 msgstr ""
 
 msgid "Other"
 msgstr ""
 
+msgid "Path of a GGUF file for transcribe.cpp"
+msgstr ""
+
 msgid "Model name"
 msgstr ""
 
-msgid "Server address"
+msgid "Downloading: %1 % of %2"
 msgstr ""
 
-msgid "Command that prints the API key"
+msgid "The model is on this computer (%1)."
 msgstr ""
 
-msgid "Connecting…"
+msgid "The model has to be downloaded once (%1)."
+msgstr ""
+
+msgid "Stop"
+msgstr ""
+
+msgid "Download"
+msgstr ""
+
+msgid "API key"
+msgstr ""
+
+msgid "Saved in the keyring. Enter another one to replace it."
+msgstr ""
+
+msgid "Paste the key here"
+msgstr ""
+
+msgid "The command below is used instead."
+msgstr ""
+
+msgid "Remove the API key"
+msgstr ""
+
+msgid "Get an API key"
+msgstr ""
+
+msgid "Server address (base URL)"
+msgstr ""
+
+msgid "Command that prints the API key (optional)"
+msgstr ""
+
+msgid "Testing..."
+msgstr ""
+
+msgid "Test the model"
 msgstr ""
 
 msgid "Test connection"
 msgstr ""
 
+msgid "The first start on a graphics card takes longer."
+msgstr ""
+
 msgid "Checks that the server accepts these settings."
+msgstr ""
+
+msgid "Settings of %1"
+msgstr ""
+
+msgid ""
+"Only what this model supports is shown. Each service keeps its own settings."
+msgstr ""
+
+msgid "Try it"
+msgstr ""
+
+msgid "Dictate here"
+msgstr ""
+
+msgid "Press the button below and speak."
+msgstr ""
+
+msgid "Languages"
+msgstr ""
+
+msgid ""
+"This model can prefer one language. With several or none on, it detects the "
+"language, also when you mix them."
+msgstr ""
+
+msgid ""
+"You can mix the languages that are on. With all of them off, the language is "
+"detected."
 msgstr ""
 
 msgid "Microphone"
@@ -235,42 +529,4 @@ msgid "System default"
 msgstr ""
 
 msgid "%1 (not connected)"
-msgstr ""
-
-msgid "Languages"
-msgstr ""
-
-msgid ""
-"You can mix the languages that are on. With all of them off, the language is "
-"detected."
-msgstr ""
-
-msgid "Start and end of speech"
-msgstr ""
-
-msgid "Silence before text is final (ms)"
-msgstr ""
-
-msgid "Automatic"
-msgstr ""
-
-msgid "End of speech"
-msgstr ""
-
-msgid "Patient: pauses to think do not end it"
-msgstr ""
-
-msgid "Quick: a short pause ends it"
-msgstr ""
-
-msgid "Start of speech"
-msgstr ""
-
-msgid "Less sensitive: noisy places"
-msgstr ""
-
-msgid "More sensitive: quiet voice"
-msgstr ""
-
-msgid "Shortest speech to recognize (ms)"
 msgstr ""

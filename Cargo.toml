@@ -1,9 +1,11 @@
 [workspace]
 resolver = "3"
-members = ["proxy", "dictate", "settings"]
+members = ["proxy", "dictate", "local", "settings"]
+# Local models need a C++ compiler and CMake.
+default-members = ["proxy", "dictate", "settings"]
 
 [workspace.package]
-version = "0.1.0"
+version = "0.2.0"
 edition = "2024"
 rust-version = "1.91"
 license = "MIT"

@@ -1,14 +1,13 @@
-//! Dictation: microphone -> Gemini Live transcription -> sorime-proxy.
+//! Dictation: microphone -> speech recognition -> sorime-proxy.
 //!
 //! Run once to start and again to stop.
 
-use base64::{Engine, prelude::BASE64_STANDARD};
 use sorime::{
-    config::{self, Config},
-    gemini::{self, Error, Socket},
+    config::{self, Config, Session},
+    connection::{self, Connection, Error},
     i18n::{self, tr, trf},
+    protocol::Event,
 };
-use serde_json::json;
 use std::{
     collections::VecDeque,
     env, fs,
@@ -27,15 +26,15 @@ use tokio::{
 };
 use tokio_tungstenite::tungstenite::Message;
 
-/// 100 ms of 16 kHz mono s16.
-const CHUNK: usize = 3200;
-/// The server closes a connection after 10 minutes.
-const RECONNECT_AFTER: Duration = Duration::from_secs(8 * 60);
+/// Pieces of audio per second.
+const CHUNKS: usize = 10;
 const MAX_FAILURES: u32 = 5;
 /// Of 32767. A live microphone is noisier than this.
 const SILENCE_PEAK: u16 = 100;
 /// How long to wait for the last text after the recording was stopped.
 const STOP_LIMIT: Duration = Duration::from_secs(10);
+/// A processor may need this long for the last sentence.
+const LOCAL_STOP_LIMIT: Duration = Duration::from_secs(60);
 const PING_EVERY: Duration = Duration::from_secs(10);
 /// Without any frame, not even a pong, the connection is dead.
 const DEAD_AFTER: Duration = Duration::from_secs(25);
@@ -53,6 +52,7 @@ fn notify(text: &str, urgency: &str) {
 
 struct Dictation {
     config: Config,
+    session: Session,
     api_key: String,
     /// Closed at the end of the recording.
     audio: mpsc::UnboundedReceiver<Vec<u8>>,
@@ -75,114 +75,110 @@ impl Dictation {
         let _ = self.proxy.send(format!("{kind}{text}\n"));
     }
 
-    async fn send_audio(ws: &mut Socket, data: &[u8]) -> Result<(), Error> {
-        let audio = json!({ "data": BASE64_STANDARD.encode(data), "mimeType": "audio/pcm;rate=16000" });
-        gemini::send_json(ws, json!({ "realtimeInput": { "audio": audio } })).await
-    }
-
-    async fn end_audio(ws: &mut Socket) -> Result<(), Error> {
-        gemini::send_json(ws, json!({ "realtimeInput": { "audioStreamEnd": true } })).await
-    }
-
     /// Returns when the connection should be replaced or the dictation is complete.
-    async fn session(&mut self) -> Result<(), Error> {
-        let mut ws = gemini::connect(&self.config, &self.api_key).await?;
+    async fn listen(&mut self) -> Result<(), Error> {
+        let mut connection = Connection::open(&self.session, &self.api_key).await?;
         let started = Instant::now();
         for data in &self.unconfirmed {
-            Self::send_audio(&mut ws, data).await?;
+            connection.audio(data).await?;
         }
         if self.stopping {
-            Self::end_audio(&mut ws).await?;
+            connection.finish().await?;
         }
+        let (reports_end, remote) = (connection.reports_end(), connection.is_remote());
         let mut leaving = false;
-        let mut patience = Duration::from_secs(3);
+        let mut done = false;
+        let mut patience = if reports_end { stop_limit(&self.session) } else { Duration::from_secs(3) };
         // Of text or the end of the recording.
         let mut last_progress = Instant::now();
         let mut last_frame = Instant::now();
         let mut next_ping = Instant::now() + PING_EVERY;
-        loop {
+        while !done {
             tokio::select! {
                 data = self.audio.recv(), if !self.stopping => match data {
                     Some(data) => {
                         self.unconfirmed.push_back(data);
-                        Self::send_audio(&mut ws, &self.unconfirmed[self.unconfirmed.len() - 1]).await?;
+                        connection.audio(&self.unconfirmed[self.unconfirmed.len() - 1]).await?;
                     }
                     None => {
                         self.stopping = true;
                         last_progress = Instant::now();
-                        Self::end_audio(&mut ws).await?;
+                        connection.finish().await?;
                     }
                 },
-                message = gemini::receive(&mut ws) => {
+                events = connection.next() => {
                     last_frame = Instant::now();
-                    if let Some(message) = message? {
+                    for event in events? {
                         last_progress = last_frame;
-                        let text = &message.server_content.interim_input_transcription.text;
-                        if !text.is_empty() {
-                            self.interim = true;
-                            self.failures = 0;
-                            if self.config.interim {
-                                self.send_text('P', text);
+                        match event {
+                            Event::Interim(text) => {
+                                self.interim = true;
+                                self.failures = 0;
+                                if self.config.interim {
+                                    self.send_text('P', &text);
+                                }
                             }
-                        }
-                        let text = &message.server_content.input_transcription.text;
-                        if !text.is_empty() {
-                            self.interim = false;
-                            self.failures = 0;
-                            self.send_text('C', text);
-                            // Speech may have resumed while the final text was on its way.
-                            self.forget_audio(5);
-                            if self.stopping {
-                                patience = Duration::from_secs(1);
+                            Event::Final(text) => {
+                                self.interim = false;
+                                self.failures = 0;
+                                self.send_text('C', &text);
+                                // Speech may have resumed while the final text was on its way.
+                                self.forget_audio(CHUNKS / 2);
+                                if self.stopping && !reports_end {
+                                    patience = Duration::from_secs(1);
+                                }
                             }
+                            Event::Send(message) => connection.answer(message).await?,
+                            Event::Leaving => leaving = true,
+                            Event::Done => done = true,
+                            Event::Refused(m) => return Err(Error::Refused(m)),
+                            Event::Lost(m) => return Err(Error::Lost(m)),
+                            Event::Ready => {}
                         }
-                        leaving |= message.go_away.is_some();
                     }
                 }
                 () = sleep_until(last_progress + patience), if self.stopping => break,
-                () = sleep_until(next_ping) => {
+                () = sleep_until(next_ping), if remote => {
                     if last_frame.elapsed() > DEAD_AFTER {
                         return Err(Error::Lost("no answer".into()));
                     }
                     next_ping = Instant::now() + PING_EVERY;
-                    gemini::send(&mut ws, Message::Ping(Default::default())).await?;
+                    connection.answer(Message::Ping(Default::default())).await?;
                 }
             }
             if !self.interim {
                 // The first interim text follows the speech within 3 seconds.
-                self.forget_audio(30);
+                self.forget_audio(3 * CHUNKS);
             }
-            leaving |= started.elapsed() > RECONNECT_AFTER;
+            leaving |= started.elapsed() > connection.lifetime();
             if leaving && !self.interim && !self.stopping {
                 break;
             }
         }
-        // A normal close: the server sees that nothing went wrong.
-        let _ = timeout(Duration::from_secs(1), async {
-            ws.close(None).await?;
-            while gemini::receive(&mut ws).await.is_ok() {}
-            Ok::<_, Error>(())
-        })
-        .await;
+        connection.close().await;
         Ok(())
     }
 
     async fn run(mut self) -> Result<(), String> {
         loop {
-            match self.session().await {
+            match self.listen().await {
                 Ok(()) if self.stopping => return Ok(()),
                 Ok(()) => {}
                 Err(e) => {
                     self.failures += 1;
                     eprintln!("connection failed: {}", e.message());
                     if matches!(e, Error::Refused(_)) || self.failures >= MAX_FAILURES {
-                        return Err(trf("Could not connect to Gemini: {}", e.message()));
+                        return Err(connection::failure(&self.session, e.message()));
                     }
                     sleep(Duration::from_millis(300) * self.failures).await;
                 }
             }
         }
     }
+}
+
+fn stop_limit(session: &Session) -> Duration {
+    if session.provider.is_local() { LOCAL_STOP_LIMIT } else { STOP_LIMIT }
 }
 
 /// Waits a moment, because KWin restarts the proxy after a crash.
@@ -221,9 +217,11 @@ async fn feed_proxy(mut stream: UnixStream, mut lines: mpsc::UnboundedReceiver<S
     }
 }
 
-async fn record(mut recording: ChildStdout, audio: mpsc::UnboundedSender<Vec<u8>>) {
+async fn record(mut recording: ChildStdout, rate: u32, audio: mpsc::UnboundedSender<Vec<u8>>) {
     let (mut peak, mut chunks) = (0, 0);
-    let mut data = vec![0; CHUNK];
+    // 16-bit samples.
+    let size = rate as usize / CHUNKS * 2;
+    let mut data = vec![0; size];
     while recording.read_exact(&mut data).await.is_ok() {
         if chunks < 30 {
             chunks += 1;
@@ -233,7 +231,7 @@ async fn record(mut recording: ChildStdout, audio: mpsc::UnboundedSender<Vec<u8>
                 notify(&tr("The microphone is silent. Check the input device."), "normal");
             }
         }
-        if audio.send(std::mem::replace(&mut data, vec![0; CHUNK])).is_err() {
+        if audio.send(std::mem::replace(&mut data, vec![0; size])).is_err() {
             break;
         }
     }
@@ -248,12 +246,15 @@ async fn stop_requested(term: &mut Signal, int: &mut Signal) {
 
 async fn dictate(term: &mut Signal, int: &mut Signal) -> Result<(), String> {
     let config = Config::load(&config::path())?;
+    let session = config.session()?;
     let api_key = config.api_key()?;
+    let rate = connection::rate(&session);
+    let limit = stop_limit(&session);
     let notifications = config.notifications;
     let proxy = connect_proxy().await?;
 
     let mut recorder = tokio::process::Command::new("pw-record");
-    recorder.args(["--raw", "--rate=16000", "--channels=1", "--format=s16"]);
+    recorder.args(["--raw", &format!("--rate={rate}"), "--channels=1", "--format=s16"]);
     if let Some(source) = &config.source {
         recorder.args(["--target", source]);
     }
@@ -277,10 +278,11 @@ async fn dictate(term: &mut Signal, int: &mut Signal) -> Result<(), String> {
 
     let (audio_tx, audio) = mpsc::unbounded_channel();
     let (proxy_tx, lines) = mpsc::unbounded_channel();
-    tokio::spawn(record(recording, audio_tx));
+    tokio::spawn(record(recording, rate, audio_tx));
     let mut feeder = tokio::spawn(feed_proxy(proxy, lines));
     let dictation = Dictation {
         config,
+        session,
         api_key,
         audio,
         proxy: proxy_tx,
@@ -306,7 +308,7 @@ async fn dictate(term: &mut Signal, int: &mut Signal) -> Result<(), String> {
                 // SAFETY: the child was not waited for, so the pid is still its own.
                 unsafe { libc::kill(pid as i32, libc::SIGTERM) };
             }
-            timeout(STOP_LIMIT, &mut running).await.unwrap_or(Ok(()))
+            timeout(limit, &mut running).await.unwrap_or(Ok(()))
         }
     };
     drop(running);

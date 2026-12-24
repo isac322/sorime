@@ -1,0 +1,20 @@
+[package]
+name = "sorime-local"
+description = "Speech recognition of Sorime on this computer"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+repository.workspace = true
+publish.workspace = true
+
+[features]
+vulkan = ["transcribe-cpp/vulkan"]
+cuda = ["transcribe-cpp/cuda"]
+rocm = ["transcribe-cpp/rocm"]
+
+[dependencies]
+serde_json = "1"
+sorime = { path = "../dictate" }
+transcribe-cpp = { version = "0.6", default-features = false }
+libc = "0.2"

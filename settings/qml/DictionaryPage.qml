@@ -81,7 +81,14 @@ FormCard.FormCardPage {
         text: Backend.tr("The list is limited to 1,000 words.")
     }
     FormCard.FormSectionText {
-        text: Backend.tr("Add only names and terms that are often recognized wrong. Works best with up to 100. Words in the list: %1").arg(Backend.vocabulary.length)
+        text: {
+            const count = Backend.tr("Words in the list: %1").arg(Backend.vocabulary.length);
+            if (Backend.wordLimit === 0) {
+                return Backend.tr("The chosen model does not use this list. Replacements work with every model.") + " " + count;
+            }
+            const use = Backend.vocabulary.length > Backend.wordLimit ? Backend.tr("The chosen model gets only the first %1 words.").arg(Backend.wordLimit) : Backend.tr("Add only names and terms that are often recognized wrong.");
+            return use + " " + count;
+        }
     }
 
     FormCard.FormHeader {
