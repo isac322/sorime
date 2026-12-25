@@ -5,16 +5,16 @@ use core::pin::Pin;
 use cxx_qt::{CxxQtType, Threading};
 use cxx_qt_lib::{QString, QStringList};
 use sorime::{
-    catalog::{self, Kind, Languages, PROVIDERS},
+    catalog::{self, Kind, PROVIDERS},
     config::{self, Config, MAX_VOCABULARY, ProviderConfig, Replacement},
     connection,
     i18n::{self, trf},
-    input_method, models, secret,
+    input_method, languages, models, secret,
 };
 use serde::Deserialize;
 use serde_json::json;
 use std::{
-    collections::BTreeMap,
+    collections::{BTreeMap, HashSet},
     env,
     fmt::Display,
     process::Command,
@@ -53,6 +53,11 @@ pub mod qobject {
         #[qproperty(QString, base_url)]
         #[qproperty(QString, settings)]
         #[qproperty(bool, one_language)]
+        #[qproperty(bool, known_model)]
+        #[qproperty(bool, live_model)]
+        #[qproperty(bool, unlisted_languages)]
+        #[qproperty(QStringList, offered_languages)]
+        #[qproperty(QStringList, missing_languages)]
         #[qproperty(i32, word_limit)]
         #[qproperty(bool, has_key)]
         #[qproperty(f64, model_bytes)]
@@ -165,6 +170,16 @@ pub struct BackendRust {
     /// already shows the new value.
     settings: QString,
     one_language: bool,
+    /// The model is in the catalog, so its settings and languages are known.
+    known_model: bool,
+    /// Text appears while the user speaks.
+    live_model: bool,
+    /// Nobody says which languages the model recognizes.
+    unlisted_languages: bool,
+    /// Languages to choose from. The user can enter others.
+    offered_languages: QStringList,
+    /// Chosen languages that the model does not recognize, or not together with the others.
+    missing_languages: QStringList,
     word_limit: i32,
     has_key: bool,
     /// 0 unless the model can be downloaded.
@@ -318,6 +333,7 @@ impl qobject::Backend {
                 self.as_mut().set_replacement_from(list(c.replacements.iter().map(|r| &r.from)));
                 self.as_mut().set_replacement_to(list(c.replacements.iter().map(|r| &r.to)));
                 self.as_mut().set_providers(QString::from(&providers()));
+                self.as_mut().set_offered_languages(list(languages::OFFERED));
                 self.as_mut().rust_mut().all = c.providers;
                 self.as_mut().show_provider(&c.provider);
             }
@@ -358,17 +374,32 @@ impl qobject::Backend {
 
     /// Shows the stored settings of a provider.
     fn show_provider(mut self: Pin<&mut Self>, id: &str) {
-        let provider = catalog::provider(id).unwrap_or(&PROVIDERS[0]);
-        let own = self.all.get(provider.id).cloned().unwrap_or_default();
+        let own = self.all.get(id).cloned().unwrap_or_default();
+        let Some(provider) = catalog::provider(id) else {
+            // From a newer version, or a typo. Another service must not take its place, because it
+            // would get the voice of the user.
+            self.as_mut().set_provider(QString::from(id));
+            self.as_mut().set_base_url(QString::from(&own.base_url));
+            self.as_mut().set_api_key_command(QString::from(&own.api_key_command));
+            self.as_mut().set_model(QString::from(&own.model));
+            self.as_mut().set_settings(QString::from("[]"));
+            self.as_mut().set_model_bytes(0.0);
+            self.set_error(QString::from(&trf("Unknown provider: {}", id)));
+            return;
+        };
         let model = if own.model.is_empty() { provider.models[0] } else { &own.model };
         let changed = self.provider.to_string() != provider.id;
         self.as_mut().set_provider(QString::from(provider.id));
         self.as_mut().set_base_url(QString::from(&own.base_url));
         self.as_mut().set_api_key_command(QString::from(&own.api_key_command));
         self.as_mut().set_model(QString::from(model));
-        self.as_mut().set_one_language(provider.languages == Languages::One);
+        self.as_mut().set_one_language(provider.prefers_one_language(model));
         self.as_mut().set_word_limit(provider.word_limit(model) as i32);
         self.as_mut().set_settings(QString::from(&settings(provider, model, &own.settings)));
+        self.as_mut().set_known_model(provider.knows(model));
+        self.as_mut().set_live_model(provider.is_live(model));
+        self.as_mut().set_unlisted_languages(languages::is_unlisted(model));
+        self.as_mut().check_languages();
         let file = models::model(model).filter(|_| provider.is_local());
         self.as_mut().set_model_bytes(file.map_or(0.0, |f| f.bytes as f64));
         self.as_mut().set_model_ready(file.is_none_or(|f| f.is_downloaded()));
@@ -376,6 +407,13 @@ impl qobject::Backend {
         if changed && !provider.is_local() {
             self.look_up_key(provider.id);
         }
+    }
+
+    fn check_languages(self: Pin<&mut Self>) {
+        let (model, chosen) = (self.model.to_string(), strings(&self.languages));
+        let count = chosen.iter().map(|l| languages::base(l)).collect::<HashSet<_>>().len();
+        let missing = list(chosen.iter().filter(|l| !languages::supports(&model, l, count)));
+        self.set_missing_languages(missing);
     }
 
     /// The keyring may ask for its password, so the window does not wait for it.
@@ -537,13 +575,14 @@ impl qobject::Backend {
     }
 
     fn set_language(mut self: Pin<&mut Self>, code: &QString, enabled: bool) {
-        let code = code.to_string();
+        let code = code.to_string().trim().to_owned();
         let mut languages = strings(&self.languages);
         languages.retain(|l| *l != code);
-        if enabled {
+        if enabled && !code.is_empty() {
             languages.push(code);
         }
         self.as_mut().set_languages(list(languages));
+        self.as_mut().check_languages();
         self.save();
     }
 
@@ -575,8 +614,12 @@ impl qobject::Backend {
             let result = test(&config);
             let _ = qt.queue(move |mut this| {
                 this.as_mut().set_testing(false);
+                if this.config() != config {
+                    // The result is not about the settings that are shown now.
+                    return;
+                }
                 this.as_mut().set_test_passed(result.is_ok());
-                let text = result.err().map_or_else(|| i18n::tr("Connected. These settings work."), |e| trf("Could not connect. {}", e));
+                let text = result.err().map_or_else(|| i18n::tr("Connected, and the settings were accepted. Speak below to try the recognition."), |e| trf("Could not connect. {}", e));
                 this.as_mut().set_test_result(QString::from(&text));
             });
         });

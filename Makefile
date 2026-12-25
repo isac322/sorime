@@ -29,10 +29,23 @@ uninstall:
 	for b in $(APPS) sorime-local; do rm -f "$(DESTDIR)$(BINDIR)/$$b" "$(DESTDIR)$(APPDIR)/$$b.desktop"; done
 	for l in $(LANGUAGES); do rm -f "$(DESTDIR)$(LOCALEDIR)/$$l/LC_MESSAGES/sorime.mo"; done
 
-# Brings the template and all translations up to date with the sources.
-po:
-	$(XGETTEXT) -L Rust -o po/sorime.pot dictate/src/*.rs local/src/*.rs settings/src/*.rs
-	$(XGETTEXT) -L JavaScript -j -o po/sorime.pot settings/qml/*.qml
-	for l in $(LANGUAGES); do msgmerge -q --update --backup=none --no-fuzzy-matching po/$$l.po po/sorime.pot || exit 1; done
+# The template of all messages. The sources of all programs count.
+POT = po/sorime.pot
+pot:
+	$(XGETTEXT) -L Rust -o $(POT) $(sort $(shell find dictate/src local/src proxy/src settings/src -name '*.rs'))
+	$(XGETTEXT) -L JavaScript -j -o $(POT) $(sort $(wildcard settings/qml/*.qml))
 
-.PHONY: build install uninstall po
+# Brings the template and all translations up to date with the sources.
+po: pot
+	for l in $(LANGUAGES); do msgmerge -q --update --backup=none --no-fuzzy-matching po/$$l.po $(POT) || exit 1; done
+
+# The invariants, see INVARIANTS.md.
+check:
+	tests/check.sh
+	cargo clippy --release --locked --workspace $(if $(filter none,$(LOCAL)),--exclude sorime-local) --all-targets -- -D warnings
+	cargo test --release --locked --workspace $(if $(filter none,$(LOCAL)),--exclude sorime-local)
+
+e2e:
+	tests/e2e/run.sh
+
+.PHONY: build install uninstall pot po check e2e

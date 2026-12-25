@@ -3,6 +3,7 @@
 use super::{Event, Protocol, Query, Request, base64, bearer, endpoint, json, string};
 use crate::{
     config::Session,
+    text,
     vad::{Change, Pauses},
 };
 use serde_json::{Value, json};
@@ -30,10 +31,12 @@ pub struct OpenAi {
 impl OpenAi {
     pub fn new(session: &Session) -> Self {
         let mut transcription = json!({ "model": session.model });
-        let languages = session.base_languages();
+        let mut languages = session.base_languages();
+        // The server refuses codes that it does not know, and names no others.
+        languages.retain(|l| l.len() == 2 || *l == "yue");
         // The older model takes one language only.
         if session.model.contains("whisper") {
-            if let [language] = languages[..] {
+            if let [language] = languages[..] && session.only_language().is_some() && language != "yue" {
                 transcription["language"] = json!(language);
             }
         } else if !languages.is_empty() {
@@ -88,7 +91,7 @@ impl OpenAi {
         }
         let rest: Vec<_> = self.turns.iter().map(|t| t.text.trim()).filter(|t| !t.is_empty()).collect();
         if !rest.is_empty() {
-            events.push(Event::Interim(rest.join(" ")));
+            events.push(Event::Interim(text::join(rest)));
         }
         if self.finished && self.open_commits == 0 {
             events.push(Event::Done);
@@ -151,14 +154,17 @@ impl Protocol for OpenAi {
                 self.turn(&message).text.push_str(string(&message, "delta"));
                 self.texts()
             }
-            status @ ("completed" | "failed") => {
+            "completed" => {
                 let turn = self.turn(&message);
                 turn.complete = true;
-                if status == "completed" {
-                    turn.text = string(&message, "transcript").into();
-                }
+                turn.text = string(&message, "transcript").into();
                 self.open_commits = self.open_commits.saturating_sub(1);
                 self.texts()
+            }
+            // The speech is sent again.
+            "failed" => {
+                let reason = string(&message["error"], "message");
+                vec![Event::Lost(if reason.is_empty() { "transcription failed" } else { reason }.into())]
             }
             "error" => {
                 let error = &message["error"];

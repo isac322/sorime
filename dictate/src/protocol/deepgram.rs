@@ -1,7 +1,7 @@
 //! Deepgram: Nova, which reports pauses, and Flux, which reports turns.
 
 use super::{Event, Protocol, Query, Request, Utterance, bearer, endpoint, json, string};
-use crate::config::Session;
+use crate::{config::Session, languages};
 use serde_json::{Value, json};
 use tokio_tungstenite::tungstenite::Message;
 
@@ -19,6 +19,8 @@ impl Deepgram {
 impl Protocol for Deepgram {
     fn request(&self, session: &Session, key: &str) -> Request {
         let mut query = Query::default();
+        // Some languages cannot be mixed, and are recognized only when they are named.
+        let alone = session.only_language().filter(|l| !languages::supports(&session.model, l, 2));
         query.add("model", &session.model);
         query.add("encoding", "linear16");
         query.add("sample_rate", 16000);
@@ -26,7 +28,8 @@ impl Protocol for Deepgram {
             query.add_some("eot_threshold", session.number("eot_threshold"));
             query.add_some("eot_timeout_ms", session.integer("eot_timeout_ms"));
         } else {
-            query.add("language", "multi");
+            query.add("language", alone.unwrap_or("multi"));
+            query.add("filler_words", !session.flag("remove_fillers"));
             query.add("interim_results", true);
             query.add("smart_format", session.flag("smart_format"));
             // The default of the server, 10 ms, cuts sentences into pieces.
@@ -38,9 +41,12 @@ impl Protocol for Deepgram {
         let hint = |language| match language {
             "zh" => "zh-CN",
             "yue" => "zh-HK",
+            "fil" => "tl",
             other => other,
         };
-        query.add_all("language_hint", session.base_languages().into_iter().map(hint));
+        if self.flux || alone.is_none() {
+            query.add_all("language_hint", session.base_languages().into_iter().map(hint));
+        }
         query.add_all("keyterm", &session.words);
         let path = if self.flux { "/v2/listen" } else { "/v1/listen" };
         Request { url: endpoint(&session.base_url, path, &query), headers: bearer("Token", key) }

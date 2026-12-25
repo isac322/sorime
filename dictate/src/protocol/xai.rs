@@ -19,7 +19,9 @@ impl Protocol for Xai {
         query.add("interim_results", true);
         query.add("filler_words", !session.flag("remove_fillers"));
         if let Some(language) = session.only_language() {
-            query.add("language", language);
+            let own = |region: &&String| matches!(region.as_str(), "pt-PT" | "es-ES" | "ar-SA");
+            let region = session.languages.first().filter(own).map(String::as_str);
+            query.add("language", region.unwrap_or(if language == "no" { "nb" } else { language }));
             query.add("format", session.flag("format"));
         }
         query.add_some("endpointing", session.integer("silence_ms"));

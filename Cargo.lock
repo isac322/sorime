@@ -1226,7 +1226,7 @@ dependencies = [
 
 [[package]]
 name = "sorime"
-version = "0.2.0"
+version = "0.3.0"
 dependencies = [
  "base64 0.22.1",
  "earshot",
@@ -1245,7 +1245,7 @@ dependencies = [
 
 [[package]]
 name = "sorime-local"
-version = "0.2.0"
+version = "0.3.0"
 dependencies = [
  "libc",
  "serde_json",
@@ -1255,7 +1255,7 @@ dependencies = [
 
 [[package]]
 name = "sorime-proxy"
-version = "0.2.0"
+version = "0.3.0"
 dependencies = [
  "env_logger",
  "libc",
@@ -1266,7 +1266,7 @@ dependencies = [
 
 [[package]]
 name = "sorime-settings"
-version = "0.2.0"
+version = "0.3.0"
 dependencies = [
  "cxx",
  "cxx-qt",

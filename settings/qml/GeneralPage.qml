@@ -28,14 +28,18 @@ FormCard.FormCardPage {
     FormCard.FormCard {
         FormCard.FormComboBoxDelegate {
             id: methodBox
-            // Zero for the detected one, also if the chosen one is not installed any more.
-            readonly property int saved: Backend.inputMethodIds.indexOf(Backend.inputMethod) + 1
+            // Empty for the detected one. A chosen one that is not installed any more stays selected.
+            readonly property bool gone: Backend.inputMethod !== "" && !Backend.inputMethodIds.includes(Backend.inputMethod)
+            readonly property var ids: [""].concat(Backend.inputMethodIds, gone ? [Backend.inputMethod] : [])
+            readonly property int saved: ids.indexOf(Backend.inputMethod)
 
             text: Backend.tr("Input method for the keyboard")
-            model: [Backend.detectedInputMethod === "" ? Backend.tr("Detected: none installed") : Backend.tr("Detected: %1").arg(Backend.detectedInputMethod)].concat(Backend.inputMethodNames)
+            model: [Backend.detectedInputMethod === "" ? Backend.tr("Detected: none installed") : Backend.tr("Detected: %1").arg(Backend.detectedInputMethod)].concat(Backend.inputMethodNames, gone ? Backend.tr("%1 (not installed)").arg(Backend.inputMethod) : [])
             currentIndex: saved
+            // The box resets its index after it got a new model.
+            onModelChanged: Qt.callLater(() => currentIndex = Qt.binding(() => saved))
             onActivated: index => {
-                Backend.changeInputMethod(index === 0 ? "" : Backend.inputMethodIds[index - 1]);
+                Backend.changeInputMethod(ids[index]);
                 currentIndex = Qt.binding(() => saved);
             }
         }

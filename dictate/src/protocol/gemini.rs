@@ -1,7 +1,7 @@
 //! Gemini Live API in transcription mode.
 
 use super::{Event, Protocol, Query, Request, base64, endpoint, json, string};
-use crate::config::Session;
+use crate::{config::Session, languages};
 use serde_json::{Value, json};
 use std::time::Duration;
 use tokio_tungstenite::tungstenite::Message;
@@ -14,7 +14,9 @@ pub struct Gemini {
 
 impl Gemini {
     pub fn new(session: &Session) -> Self {
-        let mut transcription = json!({ "languageCodes": session.languages });
+        let known = |l: &&String| languages::supports(&session.model, l, session.languages.len());
+        let codes: Vec<_> = session.languages.iter().filter(known).map(|l| languages::with_region(l)).collect();
+        let mut transcription = json!({ "languageCodes": codes });
         if !session.words.is_empty() {
             transcription["customVocabulary"] = json!(session.words);
         }

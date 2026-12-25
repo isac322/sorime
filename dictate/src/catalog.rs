@@ -74,8 +74,22 @@ impl Provider {
 
     /// Settings of a model. A model that is not in the list gets all of them.
     pub fn settings(&self, model: &str) -> impl Iterator<Item = &'static Setting> {
-        let known = self.models.contains(&model);
+        let known = self.knows(model);
         self.settings.iter().filter(move |s| !known || s.models.is_empty() || s.models.contains(&model))
+    }
+
+    /// Whether the settings and languages of a model are known.
+    pub fn knows(&self, model: &str) -> bool {
+        self.models.contains(&model)
+    }
+
+    /// Text appears while the user speaks, not only after a pause.
+    pub fn is_live(&self, model: &str) -> bool {
+        model != "gpt-transcribe"
+    }
+
+    pub fn prefers_one_language(&self, model: &str) -> bool {
+        self.languages == Languages::One || model.contains("whisper")
     }
 
     pub fn word_limit(&self, model: &str) -> usize {
@@ -87,10 +101,15 @@ pub const LOCAL: &str = "local";
 pub const COHERE: &str = "cohere-transcribe-2.0";
 pub const COHERE_NANO: &str = "cohere-transcribe-2.0-nano";
 pub const QWEN: &str = "qwen3-asr-1.7b";
+pub const WHISPER: &str = "whisper-large-v3-turbo";
 
 const fn number(min: f64, max: f64, step: f64, decimals: u8) -> Kind {
     Kind::Number { min, max, step, decimals }
 }
+
+const FLUX: &str = "flux-general-multi-v1.5";
+/// Knows ten languages.
+const FLUX_1: &str = "flux-general-multi";
 
 const CONTEXT: &str = n("Context");
 const CONTEXT_HINT: &str = n("What you talk about, in your own words.");
@@ -195,11 +214,11 @@ pub static PROVIDERS: &[Provider] = &[
             ),
             Setting::new("smart_turn_timeout", LONGEST_PAUSE, LONGEST_PAUSE_HINT, number(500.0, 5000.0, 100.0, 0)),
             Setting::new("vad_threshold", n("Noise filter"), NOISE_HINT, number(0.05, 1.0, 0.05, 2)),
-            Setting::new("remove_fillers", FILLERS, FILLERS_HINT, Kind::Switch { default: true }),
+            Setting::new("remove_fillers", FILLERS, FILLERS_HINT, Kind::Switch { default: false }),
             Setting::new(
                 "format",
                 n("Write numbers and currencies in their usual form"),
-                n("Works with one chosen language, and not with Korean."),
+                n("Works only with one chosen language, and not with every language."),
                 Kind::Switch { default: false },
             ),
         ],
@@ -209,7 +228,7 @@ pub static PROVIDERS: &[Provider] = &[
         name: "Deepgram",
         base_url: "https://api.deepgram.com",
         key_page: "https://console.deepgram.com",
-        models: &["nova-3", "flux-general-multi"],
+        models: &["nova-3", FLUX, FLUX_1],
         languages: Languages::Many,
         words: 100,
         wordless: &[],
@@ -223,9 +242,10 @@ pub static PROVIDERS: &[Provider] = &[
             )
             .only(&["nova-3"]),
             Setting::new("eot_threshold", END_CONFIDENCE, END_CONFIDENCE_HINT, number(0.5, 0.9, 0.05, 2))
-                .only(&["flux-general-multi"]),
+                .only(&[FLUX, FLUX_1]),
             Setting::new("eot_timeout_ms", LONGEST_PAUSE, LONGEST_PAUSE_HINT, number(500.0, 10000.0, 500.0, 0))
-                .only(&["flux-general-multi"]),
+                .only(&[FLUX, FLUX_1]),
+            Setting::new("remove_fillers", FILLERS, FILLERS_HINT, Kind::Switch { default: false }).only(&["nova-3"]),
             Setting::new("numerals", NUMERALS, "", Kind::Switch { default: false }),
             Setting::new("profanity_filter", PROFANITY, "", Kind::Switch { default: false }),
         ],
@@ -243,7 +263,7 @@ pub static PROVIDERS: &[Provider] = &[
             Setting::new(
                 "multilang_mode",
                 n("Mix languages within a sentence"),
-                n("Turn it off if you speak one language: short phrases become more accurate."),
+                n("Has no effect if one language is chosen."),
                 Kind::Switch { default: true },
             )
             .only(&["scribe_v3_live"]),
@@ -328,7 +348,7 @@ pub static PROVIDERS: &[Provider] = &[
         name: n("This computer"),
         base_url: "",
         key_page: "",
-        models: &[COHERE, COHERE_NANO, QWEN],
+        models: &[QWEN, COHERE, COHERE_NANO, WHISPER],
         languages: Languages::One,
         words: 100,
         wordless: &[COHERE, COHERE_NANO],
@@ -361,18 +381,38 @@ mod tests {
     use super::*;
 
     #[test]
-    fn settings_follow_the_model() {
+    fn inv07_settings_follow_the_model() {
         let deepgram = provider("deepgram").unwrap();
         let keys = |model: &str| deepgram.settings(model).map(|s| s.key).collect::<Vec<_>>();
         assert!(keys("nova-3").contains(&"silence_ms") && !keys("nova-3").contains(&"eot_threshold"));
-        assert!(keys("flux-general-multi").contains(&"eot_threshold"));
+        assert!(keys(FLUX).contains(&"eot_threshold"));
         assert!(keys("my-own-model").len() > keys("nova-3").len());
         assert_eq!(provider(LOCAL).unwrap().word_limit(COHERE), 0);
     }
 
+    /// The user hears himself in the text. Whoever wants it cleaned up turns that on.
+    #[test]
+    fn inv00_speech_is_not_rewritten_by_default() {
+        for p in PROVIDERS {
+            for s in p.settings.iter().filter(|s| s.label == FILLERS || s.label == PROFANITY) {
+                assert!(matches!(s.kind, Kind::Switch { default: false }), "{} {}", p.id, s.key);
+            }
+        }
+    }
+
+    #[test]
+    fn inv01_the_default_model_is_live() {
+        assert!(PROVIDERS.iter().all(|p| p.is_live(p.models[0])));
+    }
+
+    #[test]
+    fn inv06_there_is_a_choice() {
+        assert!(PROVIDERS.iter().any(Provider::is_local) && PROVIDERS.iter().filter(|p| !p.is_local()).count() > 1);
+    }
+
     /// A typo in a model name would hide a setting without any other sign.
     #[test]
-    fn restrictions_name_known_models() {
+    fn inv07_restrictions_name_known_models() {
         for p in PROVIDERS {
             let restricted = p.settings.iter().flat_map(|s| s.models).chain(p.wordless);
             assert!(restricted.into_iter().all(|m| p.models.contains(m)), "{}", p.id);

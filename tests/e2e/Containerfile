@@ -1,0 +1,14 @@
+# KWin, an unmodified input method with two engines, and the text fields to type into.
+FROM docker.io/library/archlinux:base-devel
+RUN pacman -Syu --noconfirm --needed \
+        rust kwin fcitx5 fcitx5-hangul fcitx5-anthy pyside6 gtk4 python-gobject konsole libei dbus gettext ttf-dejavu \
+    && rm -rf /var/cache/pacman/pkg/* \
+    # Containers may not run programs with file capabilities.
+    && setcap -r /usr/bin/kwin_wayland \
+    && useradd --create-home e2e \
+    && install -d -o e2e /cache
+COPY ei.c /tmp/
+RUN cc -O1 -Wall -Werror -o /usr/local/bin/ei-inject /tmp/ei.c $(pkg-config --cflags --libs dbus-1 libei-1.0)
+USER e2e
+ENV CARGO_HOME=/cache/cargo PYTHONDONTWRITEBYTECODE=1 LANG=C.UTF-8
+WORKDIR /src

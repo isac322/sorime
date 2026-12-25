@@ -8,7 +8,7 @@ msgid ""
 msgstr ""
 "Project-Id-Version: sorime\n"
 "Report-Msgid-Bugs-To: \n"
-"POT-Creation-Date: 2026-12-25 01:08+0900\n"
+"POT-Creation-Date: 2026-12-25 16:39+0900\n"
 "PO-Revision-Date: YEAR-MO-DA HO:MI+ZONE\n"
 "Last-Translator: FULL NAME <EMAIL@ADDRESS>\n"
 "Language-Team: LANGUAGE <LL@li.org>\n"
@@ -121,7 +121,7 @@ msgstr ""
 msgid "Write numbers and currencies in their usual form"
 msgstr ""
 
-msgid "Works with one chosen language, and not with Korean."
+msgid "Works only with one chosen language, and not with every language."
 msgstr ""
 
 msgid "Format text"
@@ -133,8 +133,7 @@ msgstr ""
 msgid "Mix languages within a sentence"
 msgstr ""
 
-msgid ""
-"Turn it off if you speak one language: short phrases become more accurate."
+msgid "Has no effect if one language is chosen."
 msgstr ""
 
 msgid "Judge pauses by meaning"
@@ -192,6 +191,12 @@ msgstr ""
 msgid "Could not read the API key. {}"
 msgstr ""
 
+msgid "The service did not answer in time."
+msgstr ""
+
+msgid "The connection was closed."
+msgstr ""
+
 msgid "Sorime was built without local models."
 msgstr ""
 
@@ -202,6 +207,12 @@ msgstr ""
 msgid "Could not connect to {}"
 msgstr ""
 
+msgid "Dictation is not connected to KWin. Open Sorime Settings to connect it."
+msgstr ""
+
+msgid "Another program is dictating."
+msgstr ""
+
 #, rust-format
 msgid "{} is not installed."
 msgstr ""
@@ -209,7 +220,7 @@ msgstr ""
 msgid "Dictation"
 msgstr ""
 
-msgid "Dictation is not connected to KWin. Open Sorime Settings to connect it."
+msgid "The last words may be missing, because no result arrived for them."
 msgstr ""
 
 msgid "The microphone is silent. Check the input device."
@@ -225,10 +236,16 @@ msgstr ""
 msgid "The recording stopped. Check the microphone."
 msgstr ""
 
+msgid "Finished"
+msgstr ""
+
 msgid "There was no text field. The remaining text is in the clipboard."
 msgstr ""
 
-msgid "Finished"
+#, rust-format
+msgid ""
+"There was no text field, and the clipboard cannot be used. The remaining "
+"text: {}"
 msgstr ""
 
 msgid "The download was stopped."
@@ -267,6 +284,10 @@ msgid "The local model failed: {}"
 msgstr ""
 
 #, rust-format
+msgid "The chosen input method {} is not installed. {} is used instead."
+msgstr ""
+
+#, rust-format
 msgid "The settings file cannot be read, so nothing is saved. {}"
 msgstr ""
 
@@ -285,7 +306,9 @@ msgstr ""
 msgid "Could not change the shortcut: {}"
 msgstr ""
 
-msgid "Connected. These settings work."
+msgid ""
+"Connected, and the settings were accepted. Speak below to try the "
+"recognition."
 msgstr ""
 
 #, rust-format
@@ -309,9 +332,6 @@ msgid "Could not start it: {}"
 msgstr ""
 
 msgid "Dictionary"
-msgstr ""
-
-msgid "Remove"
 msgstr ""
 
 msgid "Your words"
@@ -353,7 +373,8 @@ msgstr ""
 
 msgid ""
 "Corrects text that is still wrong with the word list, right before it is "
-"entered. Latin letters match in any case and only as whole words."
+"entered. Upper and lower case do not matter, and only whole words are "
+"replaced."
 msgstr ""
 
 msgid "General"
@@ -377,6 +398,9 @@ msgid "Detected: none installed"
 msgstr ""
 
 msgid "Detected: %1"
+msgstr ""
+
+msgid "%1 (not installed)"
 msgstr ""
 
 msgid "Shortcut"
@@ -409,6 +433,9 @@ msgstr ""
 msgid "Changes are saved at once and apply to the next dictation."
 msgstr ""
 
+msgid "Remove"
+msgstr ""
+
 msgid "Sorime Settings"
 msgstr ""
 
@@ -434,6 +461,15 @@ msgid "Path of a GGUF file for transcribe.cpp"
 msgstr ""
 
 msgid "Model name"
+msgstr ""
+
+msgid ""
+"Sorime does not know this model. It may ignore or refuse some of the "
+"settings and languages."
+msgstr ""
+
+msgid ""
+"This model writes nothing while you speak. Text appears after each pause."
 msgstr ""
 
 msgid "Downloading: %1 % of %2"
@@ -490,11 +526,23 @@ msgstr ""
 msgid "Checks that the server accepts these settings."
 msgstr ""
 
+msgid "Your voice stays on this computer."
+msgstr ""
+
+msgid ""
+"While you dictate, your voice, your words and the context are sent to %1."
+msgstr ""
+
 msgid "Settings of %1"
 msgstr ""
 
 msgid ""
 "Only what this model supports is shown. Each service keeps its own settings."
+msgstr ""
+
+msgid ""
+"All settings of the service are shown, because it is not known which of them "
+"this model supports."
 msgstr ""
 
 msgid "Try it"
@@ -506,17 +554,31 @@ msgstr ""
 msgid "Press the button below and speak."
 msgstr ""
 
-msgid "Languages"
+msgid "Languages you speak"
+msgstr ""
+
+msgid "Add a language"
+msgstr ""
+
+msgid "Language code (BCP 47)"
 msgstr ""
 
 msgid ""
-"This model can prefer one language. With several or none on, it detects the "
-"language, also when you mix them."
+"This model does not recognize all of your languages, or not together: %1"
+msgstr ""
+
+msgid "Without a choice, the language is detected."
 msgstr ""
 
 msgid ""
-"You can mix the languages that are on. With all of them off, the language is "
-"detected."
+"You can mix these languages. This model takes no list, so it detects them."
+msgstr ""
+
+msgid "You can mix these languages, also within a sentence."
+msgstr ""
+
+msgid ""
+"It is not published which languages this model recognizes. Try yours above."
 msgstr ""
 
 msgid "Microphone"

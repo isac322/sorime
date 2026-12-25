@@ -14,14 +14,11 @@ FormCard.FormCardPage {
     readonly property var providers: Backend.providers === "" ? [] : JSON.parse(Backend.providers)
     readonly property var provider: providers.find(p => p.id === Backend.provider) ?? { id: "", name: "", baseUrl: "", keyPage: "", models: [], local: false }
     readonly property var settings: Backend.settings === "" ? [] : JSON.parse(Backend.settings)
-    // Other languages can be added to the file. Those stay visible here.
-    readonly property var languages: ["en-US", "en-GB", "ko-KR", "ja-JP", "cmn-Hans-CN", "yue-Hant-HK", "de-DE", "es-US", "fr-FR", "hi-IN", "it-IT", "pt-BR", "ru-RU", "vi-VN"]
-    readonly property var allLanguages: languages.concat(Backend.languages.filter(code => !languages.includes(code)))
 
     function languageName(code) {
-        // Qt knows Mandarin only as "zh".
+        // Qt knows Mandarin only as "zh", and answers with the locale "C" for languages it does not know.
         const locale = Qt.locale(code.replace("cmn-", "zh-"));
-        return `${locale.nativeLanguageName} (${code})`;
+        return locale.name === "C" || locale.nativeLanguageName === "" ? code : `${locale.nativeLanguageName} (${code})`;
     }
 
     FormCard.FormHeader {
@@ -73,6 +70,14 @@ FormCard.FormCardPage {
             onEditingFinished: if (text.trim() !== "" && text.trim() !== Backend.model) {
                 Backend.changeModel(text.trim());
             }
+        }
+
+        Kirigami.InlineMessage {
+            Layout.fillWidth: true
+            Layout.margins: Kirigami.Units.largeSpacing
+            type: Kirigami.MessageType.Information
+            text: Backend.liveModel ? Backend.tr("Sorime does not know this model. It may ignore or refuse some of the settings and languages.") : Backend.tr("This model writes nothing while you speak. Text appears after each pause.")
+            visible: page.provider.id !== "" && !(Backend.knownModel && Backend.liveModel)
         }
 
         FormCard.FormDelegateSeparator {
@@ -197,6 +202,11 @@ FormCard.FormCardPage {
         visible: text !== ""
     }
 
+    FormCard.FormSectionText {
+        text: page.provider.local ? Backend.tr("Your voice stays on this computer.") : Backend.tr("While you dictate, your voice, your words and the context are sent to %1.").arg(Backend.baseUrl || page.provider.name)
+        visible: page.provider.id !== ""
+    }
+
     FormCard.FormHeader {
         title: Backend.tr("Settings of %1").arg(Backend.model.split("/").pop())
     }
@@ -207,7 +217,7 @@ FormCard.FormCardPage {
         }
     }
     FormCard.FormSectionText {
-        text: Backend.tr("Only what this model supports is shown. Each service keeps its own settings.")
+        text: Backend.knownModel ? Backend.tr("Only what this model supports is shown. Each service keeps its own settings.") : Backend.tr("All settings of the service are shown, because it is not known which of them this model supports.")
     }
 
     FormCard.FormHeader {
@@ -235,22 +245,64 @@ FormCard.FormCardPage {
     }
 
     FormCard.FormHeader {
-        title: Backend.tr("Languages")
+        title: Backend.tr("Languages you speak")
     }
     FormCard.FormCard {
         Repeater {
-            model: page.allLanguages
-            FormCard.FormSwitchDelegate {
+            model: Backend.languages
+            ListEntry {
                 required property string modelData
 
-                text: page.languageName(modelData)
-                checked: Backend.languages.includes(modelData)
-                onToggled: Backend.setLanguage(modelData, checked)
+                label: page.languageName(modelData)
+                onRemoved: Backend.setLanguage(modelData, false)
             }
+        }
+        FormCard.FormComboBoxDelegate {
+            id: languageBox
+
+            readonly property var codes: Backend.offeredLanguages.filter(code => !Backend.languages.includes(code)).sort((a, b) => page.languageName(a).localeCompare(page.languageName(b)))
+            property bool custom: false
+
+            text: Backend.tr("Add a language")
+            model: codes.map(code => page.languageName(code)).concat(Backend.tr("Other"))
+            currentIndex: -1
+            displayText: custom ? Backend.tr("Other") : ""
+            onModelChanged: Qt.callLater(() => currentIndex = -1)
+            onActivated: index => {
+                custom = index === codes.length;
+                if (!custom) {
+                    Backend.setLanguage(codes[index], true);
+                }
+                currentIndex = -1;
+            }
+        }
+        FormCard.FormTextFieldDelegate {
+            objectName: "language"
+            label: Backend.tr("Language code (BCP 47)")
+            placeholderText: "tlh"
+            visible: languageBox.custom
+            onEditingFinished: if (/^[A-Za-z]{2,3}([-_][A-Za-z0-9]+)*$/.test(text.trim())) {
+                Backend.setLanguage(text.trim(), true);
+                clear();
+                languageBox.custom = false;
+            }
+        }
+        Kirigami.InlineMessage {
+            Layout.fillWidth: true
+            Layout.margins: Kirigami.Units.largeSpacing
+            type: Kirigami.MessageType.Warning
+            text: Backend.tr("This model does not recognize all of your languages, or not together: %1").arg(Backend.missingLanguages.map(page.languageName).join(", "))
+            visible: Backend.missingLanguages.length > 0
         }
     }
     FormCard.FormSectionText {
-        text: Backend.oneLanguage ? Backend.tr("This model can prefer one language. With several or none on, it detects the language, also when you mix them.") : Backend.tr("You can mix the languages that are on. With all of them off, the language is detected.")
+        visible: Backend.missingLanguages.length === 0 && Backend.languages.length !== 1
+        text: Backend.languages.length === 0 ? Backend.tr("Without a choice, the language is detected.") : Backend.oneLanguage && Backend.languages.length > 1 ? Backend.tr("You can mix these languages. This model takes no list, so it detects them.") : Backend.tr("You can mix these languages, also within a sentence.")
+    }
+
+    FormCard.FormSectionText {
+        text: Backend.tr("It is not published which languages this model recognizes. Try yours above.")
+        visible: Backend.unlistedLanguages && Backend.languages.length > 0
     }
 
     FormCard.FormHeader {
@@ -264,6 +316,8 @@ FormCard.FormCardPage {
             text: Backend.tr("Input device")
             model: names.map((name, i) => i === 0 ? Backend.tr("System default") : Backend.sourceLabels[i - 1] ?? Backend.tr("%1 (not connected)").arg(name))
             currentIndex: names.indexOf(Backend.source)
+            // The box resets its index after it got a new model.
+            onModelChanged: Qt.callLater(() => currentIndex = Qt.binding(() => names.indexOf(Backend.source)))
             onActivated: index => {
                 Backend.source = names[index];
                 Backend.save();

@@ -1,5 +1,5 @@
-//! Recognition with a model on this computer. Takes a `Job` as argument and 16 kHz mono s16 audio
-//! on standard input. Writes a line per event: `R` ready, `P` interim text, `C` final text, `D` done
+//! Recognition with a model on this computer. Takes a `Job` as a line of JSON and
+//! then 16 kHz mono s16 audio on standard input. Writes a line per event: `R` ready, `P` interim text, `C` final text, `D` done
 //! after the end of the audio, `E` error.
 //!
 //! The models take whole recordings, not streams. So the current utterance is recognized again and
@@ -7,6 +7,7 @@
 
 use sorime::{
     i18n::{self, tr, trf},
+    languages,
     models::Job,
     vad::{self, Change, Pauses},
 };
@@ -22,6 +23,8 @@ use transcribe_cpp::{Backend, Error, Model, ModelOptions, RunOptions, Session, T
 const RATE: usize = 16000;
 /// Samples of one frame of `Pauses`.
 const FRAME: usize = RATE / 1000 * vad::FRAME_MS;
+/// Bytes of 32 ms.
+const BLOCK: usize = RATE / 1000 * 2 * 32;
 /// Audio before the first detected speech that belongs to the utterance.
 const LEAD: usize = RATE * 2 / 5;
 /// Audio after the last speech.
@@ -40,30 +43,12 @@ fn emit(kind: char, text: &str) {
     let _ = writeln!(out, "{kind}{text}").and_then(|()| out.flush());
 }
 
-/// Whether a text has letters that none of the languages use. For short audio the models sometimes
-/// detect a language that the user does not speak.
-fn is_foreign(text: &str, languages: &[String]) -> bool {
-    let speaks = |codes: &[&str]| languages.iter().any(|l| codes.contains(&l.as_str()));
-    !languages.is_empty()
-        && text.chars().any(|c| match c {
-            '\u{0370}'..='\u{03ff}' => !speaks(&["el"]),
-            '\u{0400}'..='\u{052f}' => !speaks(&["ru", "uk", "bg", "sr", "mk", "be"]),
-            '\u{0600}'..='\u{06ff}' => !speaks(&["ar", "fa", "ur"]),
-            '\u{0900}'..='\u{097f}' => !speaks(&["hi", "mr"]),
-            '\u{0e00}'..='\u{0e7f}' => !speaks(&["th"]),
-            '\u{3040}'..='\u{30ff}' => !speaks(&["ja"]),
-            '\u{4e00}'..='\u{9fff}' => !speaks(&["zh", "yue", "ja"]),
-            '\u{ac00}'..='\u{d7a3}' => !speaks(&["ko"]),
-            _ => false,
-        })
-}
-
 struct Recognizer {
     session: Session,
     options: RunOptions,
     languages: Vec<String>,
-    /// Used when the detected language cannot be right.
-    fallback: Option<String>,
+    /// Tried one after the other when the detected language cannot be right.
+    fallbacks: Vec<String>,
 }
 
 impl Recognizer {
@@ -78,18 +63,20 @@ impl Recognizer {
             std::process::exit(1);
         }
         let known = model.capabilities()?.languages;
-        let languages: Vec<_> = job.languages.iter().filter(|l| known.contains(l)).cloned().collect();
-        // English words are recognized under every language, but not the other way round.
-        let fallback = languages.iter().find(|l| *l != "en").or(languages.first()).cloned();
+        let languages = job.languages.iter().filter_map(|l| known.iter().find(|k| languages::base(k) == languages::base(l)));
+        let mut fallbacks: Vec<_> = languages.cloned().collect();
+        let only = fallbacks.first().filter(|_| job.languages.len() == 1).cloned();
+        // Asked for a language with Latin letters, the models translate or transcribe all others.
+        fallbacks.sort_by_key(|l| !languages::has_own_script(l));
         let options = RunOptions {
             timestamps: TimestampKind::None,
-            language: languages.first().filter(|_| job.languages.len() == 1).cloned(),
+            language: only,
             transcript_style: if job.clean { TranscriptStyle::Clean } else { TranscriptStyle::Default },
             vocabulary: job.words.clone(),
             prompt: job.prompt.clone(),
             ..Default::default()
         };
-        let mut recognizer = Self { session: model.session()?, options, languages: job.languages.clone(), fallback };
+        let mut recognizer = Self { session: model.session()?, options, languages: job.languages.clone(), fallbacks };
         // Prepares the graphics card, so that the first words do not have to wait.
         recognizer.run(&[0; RATE])?;
         Ok(recognizer)
@@ -98,9 +85,14 @@ impl Recognizer {
     fn run(&mut self, audio: &[i16]) -> Result<String, Error> {
         let audio: Vec<f32> = audio.iter().map(|s| f32::from(*s) / 32768.0).collect();
         let text = self.run_with(&audio, &self.options.clone())?;
-        if self.options.language.is_none() && self.fallback.is_some() && is_foreign(&text, &self.languages) {
-            let options = RunOptions { language: self.fallback.clone(), ..self.options.clone() };
-            return self.run_with(&audio, &options);
+        if self.options.language.is_none() && languages::is_foreign(&text, &self.languages) {
+            for language in self.fallbacks.clone() {
+                let options = RunOptions { language: Some(language), ..self.options.clone() };
+                let other = self.run_with(&audio, &options)?;
+                if !languages::is_foreign(&other, &self.languages) {
+                    return Ok(other);
+                }
+            }
         }
         Ok(text)
     }
@@ -219,7 +211,8 @@ fn recognize(job: &Job, input: &Receiver<Vec<u8>>) -> Result<(), Error> {
 fn main() -> ExitCode {
     i18n::init();
     transcribe_cpp::disable_logging();
-    let job = std::env::args().nth(1).and_then(|job| serde_json::from_str::<Job>(&job).ok());
+    let mut line = String::new();
+    let job = std::io::stdin().read_line(&mut line).ok().and_then(|_| serde_json::from_str::<Job>(&line).ok());
     let Some(job) = job else {
         eprintln!("This program is started by sorime.");
         return ExitCode::FAILURE;
@@ -228,8 +221,11 @@ fn main() -> ExitCode {
     // Always reads, so that the dictation never waits for the model.
     thread::spawn(move || {
         let mut stdin = std::io::stdin().lock();
-        let mut data = vec![0; RATE / 1000 * 2 * 32];
-        while stdin.read_exact(&mut data).is_ok() && sender.send(data.clone()).is_ok() {}
+        // Whole samples. The rest of the last block counts too.
+        let mut data = Vec::with_capacity(BLOCK);
+        while stdin.by_ref().take(BLOCK as u64).read_to_end(&mut data).is_ok_and(|n| n > 0) && sender.send(data).is_ok() {
+            data = Vec::with_capacity(BLOCK);
+        }
     });
     let result = recognize(&job, &input);
     if let Err(e) = &result {
@@ -239,18 +235,4 @@ fn main() -> ExitCode {
     let _ = std::io::stdout().flush();
     // SAFETY: skips only destructors.
     unsafe { libc::_exit(i32::from(result.is_err())) }
-}
-
-#[cfg(test)]
-mod tests {
-    use super::is_foreign;
-
-    #[test]
-    fn foreign_letters() {
-        let speaks = |codes: &[&str]| codes.iter().map(ToString::to_string).collect::<Vec<_>>();
-        assert!(is_foreign("五年黑了。", &speaks(&["ko", "en"])));
-        assert!(!is_foreign("오늘 deploy 했어, café?", &speaks(&["ko", "en"])));
-        assert!(!is_foreign("五年", &speaks(&["ja"])));
-        assert!(!is_foreign("五年", &[]), "without a choice every language is fine");
-    }
 }

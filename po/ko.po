@@ -2,7 +2,7 @@ msgid ""
 msgstr ""
 "Project-Id-Version: sorime\n"
 "Report-Msgid-Bugs-To: \n"
-"POT-Creation-Date: 2026-12-25 00:46+0900\n"
+"POT-Creation-Date: 2026-12-25 16:39+0900\n"
 "Language: ko\n"
 "MIME-Version: 1.0\n"
 "Content-Type: text/plain; charset=UTF-8\n"
@@ -105,7 +105,9 @@ msgstr "노트북이나 회의실 마이크"
 msgid ""
 "Lets a model judge pauses. Lower values make text final sooner, but may cut "
 "a sentence at a pause."
-msgstr "쉬는 것인지 끝난 것인지 모델이 판단합니다. 낮을수록 글이 빨리 확정되지만, 잠깐 쉴 때 문장이 끊길 수 있습니다."
+msgstr ""
+"쉬는 것인지 끝난 것인지 모델이 판단합니다. 낮을수록 글이 빨리 확정되지만, 잠"
+"깐 쉴 때 문장이 끊길 수 있습니다."
 
 msgid "Noise filter"
 msgstr "소음 거르기"
@@ -113,8 +115,8 @@ msgstr "소음 거르기"
 msgid "Write numbers and currencies in their usual form"
 msgstr "숫자와 금액을 흔히 쓰는 꼴로 적기"
 
-msgid "Works with one chosen language, and not with Korean."
-msgstr "언어를 하나만 골랐을 때 동작하며, 한국어는 지원하지 않습니다."
+msgid "Works only with one chosen language, and not with every language."
+msgstr "언어를 하나만 골랐을 때 동작하며, 지원하지 않는 언어도 있습니다."
 
 msgid "Format text"
 msgstr "글 다듬기"
@@ -125,9 +127,8 @@ msgstr "문장 부호를 넣고 날짜와 금액을 흔히 쓰는 꼴로 적습�
 msgid "Mix languages within a sentence"
 msgstr "한 문장 안에서 언어 섞어 쓰기"
 
-msgid ""
-"Turn it off if you speak one language: short phrases become more accurate."
-msgstr "한 언어로만 말한다면 끄세요. 짧은 말이 더 정확해집니다."
+msgid "Has no effect if one language is chosen."
+msgstr "언어를 하나만 골랐으면 영향이 없습니다."
 
 msgid "Judge pauses by meaning"
 msgstr "뜻을 보고 끝났는지 판단"
@@ -184,6 +185,12 @@ msgstr "{} API 키가 없습니다. Sorime 설정에서 입력하세요."
 msgid "Could not read the API key. {}"
 msgstr "API 키를 읽지 못했습니다. {}"
 
+msgid "The service did not answer in time."
+msgstr "서비스가 제때 응답하지 않았습니다."
+
+msgid "The connection was closed."
+msgstr "연결이 끊어졌습니다."
+
 msgid "Sorime was built without local models."
 msgstr "로컬 모델 없이 빌드된 Sorime입니다."
 
@@ -194,6 +201,12 @@ msgstr "로컬 모델이 갑자기 멈췄습니다."
 msgid "Could not connect to {}"
 msgstr "{}에 연결하지 못했습니다"
 
+msgid "Dictation is not connected to KWin. Open Sorime Settings to connect it."
+msgstr "받아쓰기가 KWin에 연결되지 않았습니다. Sorime 설정을 열어 연결하세요."
+
+msgid "Another program is dictating."
+msgstr "다른 프로그램이 받아쓰고 있습니다."
+
 #, rust-format
 msgid "{} is not installed."
 msgstr "{} 파일이 설치되지 않았습니다."
@@ -201,8 +214,8 @@ msgstr "{} 파일이 설치되지 않았습니다."
 msgid "Dictation"
 msgstr "받아쓰기"
 
-msgid "Dictation is not connected to KWin. Open Sorime Settings to connect it."
-msgstr "받아쓰기가 KWin에 연결되지 않았습니다. Sorime 설정을 열어 연결하세요."
+msgid "The last words may be missing, because no result arrived for them."
+msgstr "마지막 말의 인식 결과를 받지 못해 일부가 빠졌을 수 있습니다."
 
 msgid "The microphone is silent. Check the input device."
 msgstr "마이크에서 소리가 들어오지 않습니다. 입력 장치를 확인하세요."
@@ -217,11 +230,17 @@ msgstr "듣고 있습니다"
 msgid "The recording stopped. Check the microphone."
 msgstr "녹음이 중단됐습니다. 마이크 연결을 확인하세요."
 
+msgid "Finished"
+msgstr "끝났습니다"
+
 msgid "There was no text field. The remaining text is in the clipboard."
 msgstr "입력할 곳이 없어 남은 글을 클립보드에 복사했습니다."
 
-msgid "Finished"
-msgstr "끝났습니다"
+#, rust-format
+msgid ""
+"There was no text field, and the clipboard cannot be used. The remaining "
+"text: {}"
+msgstr "입력칸이 없고 클립보드도 쓸 수 없습니다. 남은 글: {}"
 
 msgid "The download was stopped."
 msgstr "내려받기를 멈췄습니다."
@@ -252,11 +271,16 @@ msgid "Could not write to the keyring: {}"
 msgstr "키링에 저장하지 못했습니다: {}"
 
 msgid "No graphics card can be used. Choose another device in Sorime Settings."
-msgstr "쓸 수 있는 그래픽 카드가 없습니다. Sorime 설정에서 다른 장치를 고르세요."
+msgstr ""
+"쓸 수 있는 그래픽 카드가 없습니다. Sorime 설정에서 다른 장치를 고르세요."
 
 #, rust-format
 msgid "The local model failed: {}"
 msgstr "로컬 모델에서 오류가 났습니다: {}"
+
+#, rust-format
+msgid "The chosen input method {} is not installed. {} is used instead."
+msgstr "선택한 입력기 {}이(가) 설치되어 있지 않아 {}을(를) 대신 씁니다."
 
 #, rust-format
 msgid "The settings file cannot be read, so nothing is saved. {}"
@@ -277,8 +301,11 @@ msgstr "KWin이 단축키를 받아들이지 않았습니다. 다른 키를 골�
 msgid "Could not change the shortcut: {}"
 msgstr "단축키를 바꾸지 못했습니다: {}"
 
-msgid "Connected. These settings work."
-msgstr "연결됐습니다. 이 설정으로 받아쓸 수 있습니다."
+msgid ""
+"Connected, and the settings were accepted. Speak below to try the "
+"recognition."
+msgstr ""
+"연결했고 설정도 받아들여졌습니다. 아래에서 말해 보며 인식을 확인하세요."
 
 #, rust-format
 msgid "Could not connect. {}"
@@ -304,9 +331,6 @@ msgstr "실행하지 못했습니다: {}"
 msgid "Dictionary"
 msgstr "사전"
 
-msgid "Remove"
-msgstr "삭제"
-
 msgid "Your words"
 msgstr "자주 쓰는 단어"
 
@@ -324,7 +348,9 @@ msgstr "목록에 있는 단어: %1개"
 
 msgid ""
 "The chosen model does not use this list. Replacements work with every model."
-msgstr "지금 고른 모델은 이 목록을 쓰지 않습니다. 바꾸기 규칙은 모든 모델에서 동작합니다."
+msgstr ""
+"지금 고른 모델은 이 목록을 쓰지 않습니다. 바꾸기 규칙은 모든 모델에서 동작합"
+"니다."
 
 msgid "The chosen model gets only the first %1 words."
 msgstr "지금 고른 모델에는 앞의 %1개만 보냅니다."
@@ -346,10 +372,11 @@ msgstr "(지움)"
 
 msgid ""
 "Corrects text that is still wrong with the word list, right before it is "
-"entered. Latin letters match in any case and only as whole words."
+"entered. Upper and lower case do not matter, and only whole words are "
+"replaced."
 msgstr ""
-"사전에 넣어도 계속 틀리는 말을 입력 직전에 바꿉니다. 영어는 대소문자를 가리"
-"지 않고, 단어 전체가 같을 때만 바꿉니다."
+"사전에 넣어도 계속 틀리는 말을 입력 직전에 바꿉니다. 대소문자를 가리지 않으"
+"며, 단어 전체가 맞을 때만 바꿉니다."
 
 msgid "General"
 msgstr "일반"
@@ -375,6 +402,9 @@ msgstr "자동 감지: 설치된 입력기 없음"
 
 msgid "Detected: %1"
 msgstr "자동 감지: %1"
+
+msgid "%1 (not installed)"
+msgstr "%1(설치되지 않음)"
 
 msgid "Shortcut"
 msgstr "단축키"
@@ -406,6 +436,9 @@ msgstr "받아쓰는 동안 화면 잠금 방지"
 msgid "Changes are saved at once and apply to the next dictation."
 msgstr "바꾼 설정은 바로 저장되고 다음 받아쓰기부터 적용됩니다."
 
+msgid "Remove"
+msgstr "삭제"
+
 msgid "Sorime Settings"
 msgstr "Sorime 설정"
 
@@ -432,6 +465,19 @@ msgstr "transcribe.cpp용 GGUF 파일 경로"
 
 msgid "Model name"
 msgstr "모델 이름"
+
+msgid ""
+"Sorime does not know this model. It may ignore or refuse some of the "
+"settings and languages."
+msgstr ""
+"Sorime가 모르는 모델입니다. 일부 설정이나 언어가 무시되거나 거절될 수 있습니"
+"다."
+
+msgid ""
+"This model writes nothing while you speak. Text appears after each pause."
+msgstr ""
+"이 모델은 말하는 동안에는 글자를 보여 주지 않습니다. 말을 멈출 때마다 글이 나"
+"옵니다."
 
 msgid "Downloading: %1 % of %2"
 msgstr "내려받는 중: %2 중 %1%"
@@ -487,12 +533,25 @@ msgstr "그래픽 카드에서 처음 시작할 때는 더 오래 걸립니다."
 msgid "Checks that the server accepts these settings."
 msgstr "지금 설정을 서버가 받아들이는지 확인합니다."
 
+msgid "Your voice stays on this computer."
+msgstr "음성은 이 컴퓨터 밖으로 나가지 않습니다."
+
+msgid ""
+"While you dictate, your voice, your words and the context are sent to %1."
+msgstr "받아쓰는 동안 음성, 자주 쓰는 단어, 내용 설명이 %1(으)로 전송됩니다."
+
 msgid "Settings of %1"
 msgstr "%1 설정"
 
 msgid ""
 "Only what this model supports is shown. Each service keeps its own settings."
 msgstr "이 모델이 지원하는 기능만 보입니다. 설정은 서비스마다 따로 저장됩니다."
+
+msgid ""
+"All settings of the service are shown, because it is not known which of them "
+"this model supports."
+msgstr ""
+"이 모델이 무엇을 지원하는지 알 수 없어 서비스의 모든 설정을 보여 줍니다."
 
 msgid "Try it"
 msgstr "시험"
@@ -503,18 +562,38 @@ msgstr "여기에 받아써 보세요"
 msgid "Press the button below and speak."
 msgstr "아래 버튼을 누르고 말하면 이곳에 입력됩니다."
 
-msgid "Languages"
-msgstr "언어"
+msgid "Languages you speak"
+msgstr "말하는 언어"
+
+msgid "Add a language"
+msgstr "언어 추가"
+
+msgid "Language code (BCP 47)"
+msgstr "언어 코드(BCP 47)"
 
 msgid ""
-"This model can prefer one language. With several or none on, it detects the "
-"language, also when you mix them."
-msgstr "이 모델은 우선할 언어를 하나만 고를 수 있습니다. 여러 개를 켜거나 모두 끄면 섞어 말해도 언어를 자동으로 감지합니다."
+"This model does not recognize all of your languages, or not together: %1"
+msgstr ""
+"이 모델은 고른 언어 중 일부를 인식하지 못하거나 섞어서는 인식하지 못합니다: "
+"%1"
+
+msgid "Without a choice, the language is detected."
+msgstr "고르지 않으면 언어를 자동으로 감지합니다."
 
 msgid ""
-"You can mix the languages that are on. With all of them off, the language is "
-"detected."
-msgstr "켠 언어는 섞어 말해도 됩니다. 모두 끄면 자동으로 감지합니다."
+"You can mix these languages. This model takes no list, so it detects them."
+msgstr ""
+"이 언어들을 섞어 말할 수 있습니다. 이 모델은 언어 목록을 받지 않으므로 스스"
+"로 감지합니다."
+
+msgid "You can mix these languages, also within a sentence."
+msgstr "이 언어들을 한 문장 안에서도 섞어 말할 수 있습니다."
+
+msgid ""
+"It is not published which languages this model recognizes. Try yours above."
+msgstr ""
+"이 모델이 인식하는 언어의 목록은 공개되지 않았습니다. 위에서 직접 말해 보세"
+"요."
 
 msgid "Microphone"
 msgstr "마이크"
@@ -527,6 +606,3 @@ msgstr "시스템 기본 마이크"
 
 msgid "%1 (not connected)"
 msgstr "%1 (연결 안 됨)"
-
-
-#, rust-format

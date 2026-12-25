@@ -1,8 +1,10 @@
 //! Finds where a revised transcript continues behind words that were already committed.
 
+use sorime::text::{is_latin, is_letter, is_spaceless, is_word_end};
+
 /// Letters compared at most. Older ones are assumed to line up.
 const WINDOW: usize = 400;
-/// Latin letters that one Hangul syllable may stand for, as in `리크` and `leak`.
+/// Latin letters that one letter of another script may stand for, as in `리크` and `leak`.
 const MAX_ROMANIZED: usize = 3;
 
 struct Letter {
@@ -13,20 +15,16 @@ struct Letter {
 
 fn letters(text: &str) -> Vec<Letter> {
     text.char_indices()
-        .filter(|(_, c)| c.is_alphanumeric())
+        .filter(|(_, c)| is_letter(*c))
         .map(|(i, c)| {
             let end = i + c.len_utf8();
-            Letter {
-                folded: c.to_lowercase().next().unwrap_or(c),
-                end,
-                ends_word: !text[end..].starts_with(char::is_alphanumeric),
-            }
+            Letter { folded: c.to_lowercase().next().unwrap_or(c), end, ends_word: is_word_end(c, text[end..].chars().next()) }
         })
         .collect()
 }
 
-fn is_hangul(c: char) -> bool {
-    matches!(c, '가'..='힣')
+fn is_other_script(c: char) -> bool {
+    c.is_alphabetic() && !is_latin(c)
 }
 
 /// The part of `text` behind `frozen`, where `frozen` is the beginning of an older version of `text`.
@@ -51,9 +49,12 @@ pub fn remainder<'a>(text: &'a str, frozen: &str) -> &'a str {
     let mut rest = &text[new[last].end..];
     if !exact {
         // The last committed word was respelled, so none of its new letters are missing.
-        rest = &rest[rest.find(char::is_whitespace).unwrap_or(rest.len())..];
-    } else if frozen.ends_with(|c: char| !c.is_alphanumeric() && !c.is_whitespace()) {
-        rest = rest.trim_start_matches(|c: char| !c.is_alphanumeric() && !c.is_whitespace());
+        let spaceless = text[..text.len() - rest.len()].chars().next_back().is_some_and(is_spaceless);
+        let next = rest.find(|c: char| c.is_whitespace() || is_spaceless(c)).unwrap_or(rest.len());
+        rest = &rest[if spaceless { 0 } else { next }..];
+    }
+    if frozen.ends_with(|c: char| !is_letter(c) && !c.is_whitespace()) {
+        rest = rest.trim_start_matches(|c: char| !is_letter(c) && !c.is_whitespace());
     }
     rest
 }
@@ -73,16 +74,16 @@ fn closest_prefix(old: &[Letter], new: &[Letter], at_word: bool) -> (usize, bool
             let at = |i: usize, j: usize| cost[i * width + j];
             let (a, b) = (old[i - 1].folded, new[j - 1].folded);
             let mut best = (at(i - 1, j) + 1).min(at(i, j - 1) + 1).min(at(i - 1, j - 1) + u32::from(a != b));
-            if is_hangul(a) && b.is_ascii_alphabetic() {
+            if is_other_script(a) && is_latin(b) {
                 for n in 2..=MAX_ROMANIZED.min(j) {
-                    if !new[j - n].folded.is_ascii_alphabetic() {
+                    if !is_latin(new[j - n].folded) {
                         break;
                     }
                     best = best.min(at(i - 1, j - n) + 1);
                 }
-            } else if a.is_ascii_alphabetic() && is_hangul(b) {
+            } else if is_latin(a) && is_other_script(b) {
                 for n in 2..=MAX_ROMANIZED.min(i) {
-                    if !old[i - n].folded.is_ascii_alphabetic() {
+                    if !is_latin(old[i - n].folded) {
                         break;
                     }
                     best = best.min(at(i - n, j - 1) + 1);
@@ -104,7 +105,7 @@ mod tests {
     use super::remainder;
 
     #[test]
-    fn continues_behind_committed_words() {
+    fn inv11_continues_behind_committed_words() {
         for (text, frozen, rest) in [
             ("오늘 회의가 너무", "", "오늘 회의가 너무"),
             ("오늘 회의가 너무", "오늘 회의", "가 너무"),
@@ -118,6 +119,13 @@ mod tests {
             ("She is obsessed with", "She is a", " obsessed with"),
             ("오늘", "어늘 회이가", ""),
             ("", "오늘", ""),
+            ("今日は会議があります", "今日の会議", "があります"),
+            ("我们今天开会讨论", "我们金天", "开会讨论"),
+            ("プッシュしてからデプロイ", "pushして", "からデプロイ"),
+            ("Встреча завтра утром", "Встречи", " завтра утром"),
+            ("नमस्ते दुनिया", "नमस्त", "े दुनिया"),
+            ("مرحبا بالعالم اليوم", "مرحبا بالعلم", " اليوم"),
+            ("สวัสดีครับวันนี้", "สวัสดีคับ", "วันนี้"),
         ] {
             assert_eq!(remainder(text, frozen), rest, "{frozen:?} -> {text:?}");
         }

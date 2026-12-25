@@ -1,7 +1,7 @@
 //! Files of the local models, and the task of the `sorime-local` process.
 
 use crate::{
-    catalog::{COHERE, COHERE_NANO, QWEN},
+    catalog::{COHERE, COHERE_NANO, QWEN, WHISPER},
     config::Session,
     i18n::{tr, trf},
 };
@@ -21,7 +21,7 @@ pub struct Model {
     sha256: &'static str,
 }
 
-/// GGUF files for transcribe.cpp. All are under the Apache 2.0 license.
+/// GGUF files for transcribe.cpp, under the Apache 2.0 or MIT license.
 pub static MODELS: &[Model] = &[
     Model {
         id: COHERE,
@@ -43,6 +43,13 @@ pub static MODELS: &[Model] = &[
         file: "Qwen3-ASR-1.7B-Q8_0.gguf",
         bytes: 2_185_030_624,
         sha256: "9a0d81792dfea2d5f278b8a63deb3ea6e02139ce42c2301f32ea19c4f77526b7",
+    },
+    Model {
+        id: WHISPER,
+        repository: "handy-computer/whisper-large-v3-turbo-gguf",
+        file: "whisper-large-v3-turbo-Q8_0.gguf",
+        bytes: 886_381_728,
+        sha256: "257aa7ec9121c22c167d5e2c49e3e76b4ba0e6e27ebc13074eba0a80f8190220",
     },
 ];
 
@@ -125,7 +132,8 @@ impl Model {
     }
 }
 
-/// Passed to `sorime-local` as JSON.
+/// Passed to `sorime-local` as a line of JSON on its standard input, not as an argument: other users
+/// can read arguments, and these have the words of the user.
 #[derive(Debug, Serialize, Deserialize)]
 pub struct Job {
     pub model: PathBuf,

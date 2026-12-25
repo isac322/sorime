@@ -22,11 +22,15 @@ impl Mistral {
             "audio_format": { "encoding": "pcm_s16le", "sample_rate": 16000 },
             "turn_detection": turns,
         });
-        match &session.base_languages()[..] {
+        let languages: Vec<_> = session.base_languages().into_iter().map(|l| if l == "fil" { "tl" } else { l }).collect();
+        // The server takes up to five and cannot mix some of them on request. It detects the
+        // language if none is named.
+        let mixable = languages.len() <= 5 && !languages.iter().any(|l| matches!(*l, "gu" | "hi" | "mr" | "pa" | "ur"));
+        match languages[..] {
             [] => {}
             [language] => settings["language"] = json!(language),
-            // The server takes up to five.
-            languages => settings["languages"] = json!(&languages[..languages.len().min(5)]),
+            _ if mixable => settings["languages"] = json!(languages),
+            _ => {}
         }
         if !session.words.is_empty() {
             settings["context_bias"] = json!(session.words);

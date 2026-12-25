@@ -6,17 +6,21 @@
 //! `P<interim>` and `C<final>`. Text that finds no text field waits for the next one. If there is
 //! none until the client shuts down its side of the connection, the text is sent back. The line `R`
 //! restarts the proxy with the input method that is configured now.
+//!
+//! The line `A` asks for acknowledgements: it is answered with `A`, and so is every later final text
+//! once it is in a text field. A client sends the texts without an answer again after a crash.
 
 mod align;
 mod overlay;
 
 use sorime::{
     config::{self, Config},
+    i18n::{self, trf},
     input_method::{self, InputMethod},
+    text,
 };
 use overlay::Overlay;
 use std::{
-    borrow::Cow,
     cell::RefCell,
     env,
     error::Error,
@@ -44,6 +48,7 @@ use wl_proxy::{
             zwp_input_method_v1::{ZwpInputMethodV1, ZwpInputMethodV1Handler},
         },
         wayland::{
+            wl_callback::{WlCallback, WlCallbackHandler},
             wl_display::{WlDisplay, WlDisplayHandler},
             wl_keyboard::{WlKeyboard, WlKeyboardHandler, WlKeyboardKeyState},
             wl_registry::{WlRegistry, WlRegistryHandler},
@@ -56,6 +61,13 @@ use wl_proxy::{
 const MAX_LINE: usize = 64 * 1024;
 /// How long a predecessor that KWin has just stopped may take to exit.
 const TAKEOVER: Duration = Duration::from_secs(3);
+/// How long typing may wait for a client that takes its text back.
+const RETURN_LIMIT: Duration = Duration::from_millis(200);
+
+/// Values of the text-input protocol. Terminals set the hint for sensitive data, which is no reason
+/// to refuse text.
+const HINT_HIDDEN_TEXT: u32 = 0x40;
+const PURPOSE_PASSWORD: u32 = 8;
 
 type Shared = Rc<RefCell<Overlay>>;
 
@@ -96,7 +108,7 @@ impl ZwpInputMethodV1Handler for Method {
     fn handle_activate(&mut self, slf: &Rc<ZwpInputMethodV1>, id: &Rc<ZwpInputMethodContextV1>) {
         id.set_handler(Context(self.0.clone()));
         slf.send_activate(id);
-        self.0.borrow_mut().activate(id);
+        self.0.borrow_mut().activate(id.clone());
     }
 
     fn handle_deactivate(&mut self, slf: &Rc<ZwpInputMethodV1>, context: &Rc<ZwpInputMethodContextV1>) {
@@ -109,11 +121,11 @@ struct Context(Shared);
 
 impl ZwpInputMethodContextV1Handler for Context {
     fn handle_commit_string(&mut self, slf: &Rc<ZwpInputMethodContextV1>, serial: u32, text: &str) {
-        self.0.borrow_mut().im_commit(slf, serial, text);
+        self.0.borrow_mut().im_commit(&**slf, serial, text);
     }
 
     fn handle_preedit_string(&mut self, slf: &Rc<ZwpInputMethodContextV1>, serial: u32, text: &str, commit: &str) {
-        self.0.borrow_mut().im_preedit(slf, serial, text, commit);
+        self.0.borrow_mut().im_preedit(&**slf, serial, text, commit);
     }
 
     fn handle_preedit_styling(&mut self, slf: &Rc<ZwpInputMethodContextV1>, index: u32, length: u32, style: u32) {
@@ -148,6 +160,16 @@ impl ZwpInputMethodContextV1Handler for Context {
         self.0.borrow_mut().surrounding_text(text, cursor, anchor);
     }
 
+    fn handle_content_type(&mut self, slf: &Rc<ZwpInputMethodContextV1>, hint: u32, purpose: u32) {
+        slf.send_content_type(hint, purpose);
+        self.0.borrow_mut().set_secret(hint & HINT_HIDDEN_TEXT != 0 || purpose == PURPOSE_PASSWORD);
+    }
+
+    fn handle_preferred_language(&mut self, slf: &Rc<ZwpInputMethodContextV1>, language: &str) {
+        slf.send_preferred_language(language);
+        self.0.borrow_mut().preferred_language();
+    }
+
     fn handle_commit_state(&mut self, slf: &Rc<ZwpInputMethodContextV1>, serial: u32) {
         slf.send_commit_state(serial);
         self.0.borrow_mut().commit_state(serial);
@@ -160,6 +182,15 @@ impl WlKeyboardHandler for Keyboard {
     fn handle_key(&mut self, slf: &Rc<WlKeyboard>, serial: u32, time: u32, key: u32, state: WlKeyboardKeyState) {
         self.0.borrow_mut().key_to_im(key, state != WlKeyboardKeyState::RELEASED);
         slf.send_key(serial, time, key, state);
+    }
+}
+
+/// KWin has handled all messages up to this one.
+struct Arrival(Shared, u64);
+
+impl WlCallbackHandler for Arrival {
+    fn handle_done(&mut self, _: &Rc<WlCallback>, _: u32) {
+        self.0.borrow_mut().arrived(self.1);
     }
 }
 
@@ -221,15 +252,14 @@ fn start_kime_daemon() -> std::io::Result<()> {
     daemon.status().map(drop)
 }
 
-/// Control characters could submit a line or run a command in a terminal.
-fn printable(text: &str) -> Cow<'_, str> {
-    let unsafe_char = |c: char| c.is_control() || matches!(c, '\u{2028}' | '\u{2029}');
-    if text.contains(unsafe_char) { text.replace(unsafe_char, " ").into() } else { text.into() }
-}
-
 struct Dictation {
     stream: UnixStream,
     buffer: Vec<u8>,
+    acknowledges: bool,
+    /// Lines that were not answered yet.
+    open: usize,
+    /// The client says nothing more and waits for the rest of the answers.
+    ended: bool,
 }
 
 impl Dictation {
@@ -244,15 +274,37 @@ impl Dictation {
         while let Some(end) = self.buffer.iter().position(|b| *b == b'\n') {
             let line = String::from_utf8_lossy(&self.buffer[..end]);
             if let Some(text) = line.strip_prefix('P') {
-                overlay.borrow_mut().interim(&printable(text));
+                overlay.borrow_mut().interim(&text::line(text));
             } else if let Some(text) = line.strip_prefix('C') {
-                overlay.borrow_mut().finish(&printable(text));
+                overlay.borrow_mut().finish(&text::line(text));
+                self.open += 1;
+            } else if line == "A" {
+                self.acknowledges = true;
+                self.open = 1;
             } else if line == "R" {
                 die("restarting on request");
             }
             self.buffer.drain(..=end);
         }
         self.buffer.len() <= MAX_LINE
+    }
+
+    fn acknowledge(&mut self, overlay: &Shared) {
+        if self.open > 0 && overlay.borrow().is_settled() {
+            let lines = "A\n".repeat(std::mem::take(&mut self.open));
+            if self.acknowledges {
+                let _ = self.stream.write_all(lines.as_bytes());
+            }
+        }
+    }
+}
+
+/// Does not wait: at login the desktop may not show notifications yet.
+fn warn(message: &str) {
+    log::warn!("{message}");
+    let child = Command::new("notify-send").args(["-a", "Sorime", "-i", "audio-input-microphone", "-u", "critical", "Sorime", message]).spawn();
+    if let Ok(mut child) = child {
+        thread::spawn(move || child.wait());
     }
 }
 
@@ -292,6 +344,9 @@ fn run() -> Result<(), Box<dyn Error>> {
         std::process::exit(1);
     };
     log::info!("starting {}", method.id);
+    if let Some(id) = chosen.input_method.filter(|id| *id != method.id) {
+        warn(&trf(&trf("The chosen input method {} is not installed. {} is used instead.", id), &method.name));
+    }
 
     let path = runtime.join("sorime.sock");
     let _ = fs::remove_file(&path);
@@ -304,16 +359,18 @@ fn run() -> Result<(), Box<dyn Error>> {
     client.display().set_handler(Display(overlay.clone()));
     start(method, socket)?;
 
+    let display = state.display();
     let mut dictation: Option<Dictation> = None;
     loop {
         let deadline = overlay.borrow().deadline();
         let timeout = deadline.map_or(-1, |d| d.saturating_duration_since(Instant::now()).as_micros().div_ceil(1000) as i32);
         state.before_poll()?;
-        // A negative fd is ignored by poll.
+        // A negative fd is ignored by poll. The next client waits until the last one is gone.
+        let ended = dictation.as_ref().is_some_and(|d| d.ended);
         let mut fds = [
             poll_fd(state.poll_fd().as_raw_fd()),
-            poll_fd(listener.as_raw_fd()),
-            poll_fd(dictation.as_ref().map_or(-1, |d| d.stream.as_raw_fd())),
+            poll_fd(if ended { -1 } else { listener.as_raw_fd() }),
+            poll_fd(dictation.as_ref().filter(|d| !d.ended).map_or(-1, |d| d.stream.as_raw_fd())),
         ];
         if unsafe { libc::poll(fds.as_mut_ptr(), fds.len() as _, timeout) } < 0 {
             return Err(std::io::Error::last_os_error().into());
@@ -326,17 +383,17 @@ fn run() -> Result<(), Box<dyn Error>> {
             && let Some(d) = &mut dictation
             && !d.read(&overlay)
         {
-            if let Some(text) = overlay.borrow_mut().hangup() {
-                let _ = d.stream.write_all(text.as_bytes());
-            }
-            dictation = None;
+            overlay.borrow_mut().hangup();
+            d.ended = true;
         }
-        if fds[1].revents != 0 {
-            let mut stream = listener.accept()?.0;
+        if fds[1].revents != 0
+            // Typing has to go on whatever happens here.
+            && let Ok((mut stream, _)) = listener.accept()
+        {
             // A second client is turned away, so that it cannot cut off the first.
             if dictation.is_none() {
-                stream.set_nonblocking(true)?;
-                dictation = Some(Dictation { stream, buffer: Vec::new() });
+                let _ = stream.set_nonblocking(true);
+                dictation = Some(Dictation { stream, buffer: Vec::new(), acknowledges: false, open: 0, ended: false });
             } else {
                 let _ = stream.write_all(b"busy");
             }
@@ -345,11 +402,25 @@ fn run() -> Result<(), Box<dyn Error>> {
         if expired {
             overlay.borrow_mut().update();
         }
+        if let Some(number) = overlay.borrow_mut().ask() {
+            display.new_send_sync().set_handler(Arrival(overlay.clone(), number));
+        }
+        if let Some(d) = &mut dictation {
+            let undelivered = if d.ended { overlay.borrow_mut().undelivered() } else { None };
+            d.acknowledge(&overlay);
+            if let Some(text) = undelivered {
+                // It may be longer than the buffer of the socket.
+                let _ = d.stream.set_nonblocking(false).and_then(|()| d.stream.set_write_timeout(Some(RETURN_LIMIT)));
+                let _ = d.stream.write_all(text.as_bytes());
+                dictation = None;
+            }
+        }
     }
 }
 
 fn main() {
     env_logger::init();
+    i18n::init();
     if let Err(e) = run() {
         die(&e.to_string());
     }

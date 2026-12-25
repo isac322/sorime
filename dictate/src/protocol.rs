@@ -10,7 +10,7 @@ mod xai;
 
 pub use gemini::PATH as GEMINI_PATH;
 
-use crate::config::Session;
+use crate::{config::Session, text};
 use base64::{Engine, prelude::BASE64_STANDARD};
 use serde_json::Value;
 use std::{fmt::Display, time::Duration};
@@ -162,9 +162,7 @@ impl Utterance {
     }
 
     fn with(&self, piece: &str) -> String {
-        let (start, piece) = (self.0.trim(), piece.trim());
-        let space = if start.is_empty() || piece.is_empty() { "" } else { " " };
-        format!("{start}{space}{piece}")
+        text::join([self.0.as_str(), piece])
     }
 
     fn take(&mut self) -> Option<Event> {
@@ -204,7 +202,7 @@ mod tests {
     }
 
     #[test]
-    fn gemini() {
+    fn inv11_gemini() {
         let s = session(
             "vocabulary = [\"GitHub\"]\nlanguages = [\"ko-KR\"]\n\
              [providers.gemini.settings]\nsilence_ms = 900\nend_sensitivity = \"low\"",
@@ -224,7 +222,7 @@ mod tests {
     }
 
     #[test]
-    fn openai_keeps_the_order_of_turns() {
+    fn inv11_openai_keeps_the_order_of_turns() {
         let s = session("provider = \"openai\"\nlanguages = [\"ko-KR\", \"en-US\"]\n[providers.openai.settings]\ndelay = \"low\"");
         let mut p = new(&s).unwrap();
         assert!(p.open().is_empty());
@@ -246,7 +244,7 @@ mod tests {
     }
 
     #[test]
-    fn openai_waits_for_every_turn_at_the_end() {
+    fn inv11_openai_waits_for_every_turn_at_the_end() {
         let mut p = new(&session("provider = \"openai\"")).unwrap();
         p.receive(json!({ "type": "session.updated" }));
         p.audio(&[0; 4800]);
@@ -258,7 +256,7 @@ mod tests {
     }
 
     #[test]
-    fn xai_joins_locked_chunks() {
+    fn inv11_xai_joins_locked_chunks() {
         let s = session(
             "provider = \"xai\"\nvocabulary = [\"a b\"]\nlanguages = [\"ko-KR\", \"en-US\"]\n[providers.xai.settings]\nsilence_ms = 0",
         );
@@ -277,7 +275,7 @@ mod tests {
     }
 
     #[test]
-    fn deepgram_nova() {
+    fn inv11_deepgram_nova() {
         let s = session("provider = \"deepgram\"\nlanguages = [\"ko-KR\", \"yue-Hant-HK\"]");
         let mut p = new(&s).unwrap();
         let request = p.request(&s, "k");
@@ -295,7 +293,7 @@ mod tests {
     }
 
     #[test]
-    fn deepgram_flux() {
+    fn inv11_deepgram_flux() {
         let s = session("provider = \"deepgram\"\n[providers.deepgram]\nmodel = \"flux-general-multi\"\nsettings.eot_threshold = 0.8");
         let mut p = new(&s).unwrap();
         let url = p.request(&s, "k").url;
@@ -307,7 +305,7 @@ mod tests {
     }
 
     #[test]
-    fn elevenlabs() {
+    fn inv11_elevenlabs() {
         let s = session("provider = \"elevenlabs\"\nlanguages = [\"ko-KR\", \"en-US\"]\n[providers.elevenlabs.settings]\nsilence_ms = 700");
         let mut p = new(&s).unwrap();
         let url = p.request(&s, "k").url;
@@ -322,7 +320,7 @@ mod tests {
     }
 
     #[test]
-    fn elevenlabs_end_without_speech() {
+    fn inv11_elevenlabs_end_without_speech() {
         let mut p = new(&session("provider = \"elevenlabs\"")).unwrap();
         let error = json!({ "message_type": "insufficient_audio_activity", "error": "x" });
         assert_eq!(p.receive(error.clone()), []);
@@ -331,7 +329,7 @@ mod tests {
     }
 
     #[test]
-    fn soniox() {
+    fn inv11_soniox() {
         let s = session("provider = \"soniox\"\nvocabulary = [\"kime\"]\nlanguages = [\"ko-KR\"]\n[providers.soniox.settings]\ncontext = \"일\"");
         let mut p = new(&s).unwrap();
         let start = &sent(&p.open())[0];
@@ -349,7 +347,7 @@ mod tests {
     }
 
     #[test]
-    fn mistral_waits_for_the_last_words_of_a_turn() {
+    fn inv11_mistral_waits_for_the_last_words_of_a_turn() {
         let s = session("provider = \"mistral\"\nlanguages = [\"ko-KR\", \"en-US\"]\n[providers.mistral.settings]\ntarget_streaming_delay_ms = \"960\"");
         let mut p = new(&s).unwrap();
         let [Event::Send(update)] = &p.receive(json!({ "type": "session.created" }))[..] else { panic!() };
@@ -367,7 +365,51 @@ mod tests {
     }
 
     #[test]
-    fn a_server_without_a_key_gets_no_header() {
+    fn inv11_openai_repeats_what_the_server_failed_to_recognize() {
+        let mut p = new(&session("provider = \"openai\"")).unwrap();
+        p.receive(json!({ "type": "session.updated" }));
+        let failed = "conversation.item.input_audio_transcription.failed";
+        let events = p.receive(json!({ "type": failed, "item_id": "1", "error": { "message": "busy" } }));
+        assert_eq!(events, [Event::Lost("busy".into())]);
+    }
+
+    /// What reaches the services for the languages of the user.
+    #[test]
+    fn inv02_languages_of_the_user_are_requested() {
+        let request = |provider: &str, languages: &str| {
+            let s = session(&format!("provider = \"{provider}\"\nlanguages = [{languages}]"));
+            let mut p = new(&s).unwrap();
+            let mut messages = p.open();
+            messages.extend(p.receive(json!({ "type": "session.created" })).into_iter().filter_map(|e| match e {
+                Event::Send(m) => Some(m),
+                _ => None,
+            }));
+            format!("{} {}", p.request(&s, "").url, messages.iter().filter_map(|m| m.to_text().ok()).collect::<String>())
+        };
+        for (provider, languages, part) in [
+            ("gemini", r#""de", "th-TH", "cmn-Hant-TW""#, r#""languageCodes":["de-DE","th-TH","cmn-Hant-TW"]"#),
+            ("gemini", r#""ta-IN", "en-GB""#, r#""languageCodes":["en-GB"]"#),
+            ("openai", r#""hi-IN", "fil-PH", "sv-SE""#, r#""languages":["hi","sv"]"#),
+            ("xai", r#""nb-NO""#, "language=nb"),
+            ("xai", r#""pt-PT""#, "language=pt-PT"),
+            ("deepgram", r#""sw-KE""#, "language=sw&"),
+            ("deepgram", r#""fil-PH", "de-DE""#, "language=multi&filler_words=true&"),
+            ("deepgram", r#""fil-PH", "de-DE""#, "language_hint=tl&language_hint=de"),
+            ("elevenlabs", r#""uk-UA", "pl-PL""#, "language_code=uk&secondary_languages=pl&multilang_mode=true"),
+            ("soniox", r#""yue-Hant-HK", "nb-NO""#, r#""language_hints":["no"]"#),
+            ("soniox", r#""th-TH", "tr-TR", "de-DE""#, r#""language_hints":["th","tr","de"]"#),
+            ("mistral", r#""fr-FR", "ar-EG""#, r#""languages":["fr","ar"]"#),
+            ("mistral", r#""hi-IN""#, r#""language":"hi""#),
+        ] {
+            let sent = request(provider, languages);
+            assert!(sent.contains(part), "{provider} {languages}: {sent}");
+        }
+        assert!(!request("mistral", r#""hi-IN", "en-US""#).contains("\"language"), "the server refuses this mixture");
+        assert!(!request("elevenlabs", r#""uk-UA""#).contains("multilang"));
+    }
+
+    #[test]
+    fn inv13_a_server_without_a_key_gets_no_header() {
         for id in ["openai", "xai", "deepgram", "soniox", "mistral", "gemini", "elevenlabs"] {
             let s = session(&format!("provider = \"{id}\""));
             assert!(new(&s).unwrap().request(&s, "").headers.is_empty(), "{id}");

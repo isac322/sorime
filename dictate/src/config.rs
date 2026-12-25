@@ -3,11 +3,11 @@
 use crate::{
     catalog::{self, Kind, PROVIDERS, Provider},
     i18n::trf,
-    protocol, secret,
+    languages, protocol, secret, text,
 };
 use serde::{Deserialize, Serialize};
 use std::{
-    collections::BTreeMap,
+    collections::{BTreeMap, HashSet},
     env, fs, io,
     os::unix::fs::OpenOptionsExt,
     path::{Path, PathBuf},
@@ -198,10 +198,9 @@ impl Config {
         Ok(key)
     }
 
-    /// Applies the replacement rules in order. Latin letters match in any case, and only as whole
-    /// words. Korean particles directly behind a word do not prevent a match.
+    /// Applies the replacement rules in order, to whole words in any case.
     pub fn replace(&self, text: &str) -> String {
-        self.replacements.iter().filter(|r| !r.from.is_empty()).fold(text.to_owned(), |text, r| replace(&text, &r.from, &r.to))
+        self.replacements.iter().fold(text.to_owned(), |text, r| text::replace(&text, &r.from, &r.to))
     }
 }
 
@@ -235,49 +234,24 @@ impl Session {
         self.settings.get(key).and_then(toml::Value::as_bool).unwrap_or(false)
     }
 
-    /// ISO 639 codes of the languages, each once.
+    /// ISO 639 codes of the languages that the model can recognize together.
     pub fn base_languages(&self) -> Vec<&str> {
-        let mut bases = Vec::new();
-        for code in &self.languages {
-            let base = match code.split('-').next().unwrap_or(code) {
-                "cmn" => "zh",
-                base => base,
-            };
-            if !bases.contains(&base) {
-                bases.push(base);
-            }
-        }
-        bases
+        languages::usable(&self.model, &self.languages)
     }
 
-    /// The language, if there is only one.
+    /// The model recognizes everything that the user speaks.
+    pub fn knows_all_languages(&self) -> bool {
+        let count = self.languages.iter().map(|l| languages::base(l)).collect::<HashSet<_>>().len();
+        self.base_languages().len() == count
+    }
+
+    /// The language, if the user speaks only one.
     pub fn only_language(&self) -> Option<&str> {
         match self.base_languages()[..] {
-            [language] => Some(language),
+            [language] if self.knows_all_languages() => Some(language),
             _ => None,
         }
     }
-}
-
-fn replace(text: &str, from: &str, to: &str) -> String {
-    let word = |b: Option<&u8>| b.is_some_and(u8::is_ascii_alphanumeric);
-    let (bytes, needle) = (text.as_bytes(), from.as_bytes());
-    let mut out = String::with_capacity(text.len());
-    let mut pos = 0;
-    while let Some(c) = text[pos..].chars().next() {
-        let end = pos + needle.len();
-        let found = bytes.get(pos..end).is_some_and(|b| b.eq_ignore_ascii_case(needle))
-            && !(word(needle.first()) && pos > 0 && word(bytes.get(pos - 1)))
-            && !(word(needle.last()) && word(bytes.get(end)));
-        if found {
-            out.push_str(to);
-            pos = end;
-        } else {
-            out.push(c);
-            pos += c.len_utf8();
-        }
-    }
-    out
 }
 
 #[cfg(test)]
@@ -285,20 +259,7 @@ mod tests {
     use super::*;
 
     #[test]
-    fn replacement_respects_words_and_particles() {
-        assert_eq!(replace("깃허브에서 깃허브를", "깃허브", "GitHub"), "GitHub에서 GitHub를");
-        assert_eq!(replace("git hub는 Git Hub", "git hub", "GitHub"), "GitHub는 GitHub");
-        assert_eq!(replace("capital api APIs", "api", "API"), "capital API APIs");
-        assert_eq!(replace("가나다", "나", ""), "가다");
-    }
-
-    #[test]
-    fn replacement_does_not_repeat_on_its_own_output() {
-        assert_eq!(replace("aa a", "a", "a a"), "aa a a");
-    }
-
-    #[test]
-    fn old_file_moves_to_gemini() {
+    fn inv08_old_file_moves_to_gemini() {
         let old = "url = \"wss://proxy.example/gemini/ws/google.ai.generativelanguage.v1beta.GenerativeService.BidiGenerateContent\"\n\
                    model = \"m\"\nlanguages = [\"ko-KR\"]\napi_key_command = \"echo k\"\n\
                    silence_ms = 700\nstart_sensitivity = \"default\"\nend_sensitivity = \"low\"\n";
@@ -313,7 +274,27 @@ mod tests {
     }
 
     #[test]
-    fn session_has_only_what_the_model_knows() {
+    fn inv08_unreadable_file_is_an_error_and_stays() {
+        let path = env::temp_dir().join(format!("sorime-config-{}.toml", std::process::id()));
+        fs::write(&path, "vocabulary = [\"a\"").unwrap();
+        assert!(Config::load(&path).is_err());
+        assert_eq!(fs::read_to_string(&path).unwrap(), "vocabulary = [\"a\"");
+        let config = Config { vocabulary: vec!["नमस्ते".into()], ..Config::default() };
+        config.save(&path).unwrap();
+        assert_eq!(Config::load(&path).unwrap(), config);
+        fs::remove_file(path).unwrap();
+    }
+
+    #[test]
+    fn inv06_unknown_provider_is_refused_and_kept() {
+        let text = "provider = \"future\"\n[providers.future]\nmodel = \"m\"\n";
+        let config = Config::parse(text).unwrap();
+        assert!(config.session().is_err() && config.api_key().is_err());
+        assert_eq!(Config::parse(&toml::to_string(&config).unwrap()).unwrap(), config);
+    }
+
+    #[test]
+    fn inv07_session_has_only_what_the_model_knows() {
         let text = "provider = \"deepgram\"\nvocabulary = [\"a\"]\n[providers.deepgram]\nmodel = \"flux-general-multi\"\n\
                     [providers.deepgram.settings]\nsilence_ms = 300\neot_threshold = 0.8\n";
         let mut config = Config::parse(text).unwrap();
@@ -321,11 +302,13 @@ mod tests {
         assert_eq!((session.number("silence_ms"), session.number("eot_threshold")), (None, Some(0.8)));
         assert_eq!(session.words, ["a"]);
         config.provider = catalog::LOCAL.into();
+        config.providers.entry(catalog::LOCAL.into()).or_default().model = catalog::COHERE.into();
         assert!(config.session().unwrap().words.is_empty());
     }
 
     #[test]
-    fn languages_are_reduced_to_their_base() {
+    fn inv02_languages_are_reduced_to_their_base() {
+        assert!(Config::default().languages.is_empty(), "no language is chosen for the user");
         let config = Config { languages: ["en-US", "en-GB", "cmn-Hans-CN"].map(Into::into).into(), ..Config::default() };
         assert_eq!(config.session().unwrap().base_languages(), ["en", "zh"]);
         assert_eq!(config.session().unwrap().only_language(), None);

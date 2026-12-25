@@ -20,10 +20,10 @@ impl Soniox {
             "num_channels": 1,
             "enable_endpoint_detection": true,
         });
-        let languages = session.base_languages();
+        let languages: Vec<_> = session.base_languages().into_iter().map(|l| if l == "fil" { "tl" } else { l }).collect();
         if !languages.is_empty() {
             start["language_hints"] = json!(languages);
-            start["language_hints_strict"] = json!(session.flag("language_hints_strict"));
+            start["language_hints_strict"] = json!(session.flag("language_hints_strict") && session.knows_all_languages());
         }
         if let Some(text) = session.text("context") {
             start["context"]["text"] = json!(text);

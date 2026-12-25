@@ -2,9 +2,9 @@
 
 *so-REE-mee*, from Korean *sori* (소리, "sound") + IME · [한국어](README.ko.md)
 
-Live voice dictation for KDE Plasma on Wayland. Text appears at the cursor while you speak, is corrected as you go on, and becomes final when you pause. You can switch languages in the middle of a sentence.
+Live voice dictation for KDE Plasma on Wayland. Text appears at the cursor while you speak, is corrected as you go on, and becomes final when you pause. Choose the languages you speak and mix them, also in the middle of a sentence.
 
-Your input method keeps working. Sorime runs it unchanged and adds the dictated text next to it, so Korean, Japanese or Chinese typing does not get in the way of dictation, and dictation does not depend on the current typing mode.
+Your input method keeps working. Sorime runs it unchanged and adds the dictated text next to it, so you go on typing in any language, and dictation does not depend on the current typing mode.
 
 > [!IMPORTANT]
 > With an online service, the sound of your microphone is sent to that service while a dictation runs. You need an API key, and the service may charge for its use. A model on your computer sends nothing.
@@ -18,22 +18,33 @@ Choose a service or a local model in the settings. Each one shows only the setti
 | Google Gemini | `gemini-3.5-transcribe-live`, `gemini-transcribe-live-1` | your words |
 | OpenAI | `gpt-live-transcribe`, `gpt-transcribe`, `gpt-realtime-whisper` | your words, context, delay, noise reduction |
 | xAI Grok | `grok-voice-transcribe-2.0` | your words, noise filter, filler words, number format |
-| Deepgram | `nova-3`, `flux-general-multi` | your words, text format, profanity filter |
+| Deepgram | `nova-3`, `flux-general-multi-v1.5`, `flux-general-multi` | your words, text format, filler words, profanity filter |
 | ElevenLabs | `scribe_v3_live`, `scribe_v2_realtime` | your words, background voices, filler words |
 | Soniox | `stt-rt-v6`, `stt-rt-v5` | your words, context, only the chosen languages |
 | Mistral | `voxtral-mini-transcribe-realtime-3-1`, `-3` | your words, delay |
-| This computer | `cohere-transcribe-2.0` (2.4 GB), `cohere-transcribe-2.0-nano` (0.5 GB), `qwen3-asr-1.7b` (2.2 GB) | graphics card or processor; Cohere: filler words; Qwen: your words, context |
+| This computer | `qwen3-asr-1.7b` (2.2 GB), `cohere-transcribe-2.0` (2.4 GB), `cohere-transcribe-2.0-nano` (0.5 GB), `whisper-large-v3-turbo` (0.9 GB) | graphics card or processor; Cohere: filler words; Qwen: your words, context |
 
 The base URL can be changed, for a proxy or a server that is compatible with one of these services. You can also enter the name of another model of the service, or the path of another GGUF file for [transcribe.cpp](https://github.com/handy-computer/transcribe.cpp).
 
 Gemini, OpenAI and the local models were tested with speech. The others follow the documentation of the services and were tested only up to the login.
 
-`cohere-transcribe-2.0` handles mixed Korean and English best of the local models that were tried. It needs about 3 GB of memory on the graphics card. Without a graphics card, use the nano model.
+### Languages
+
+The settings offer more than 100 languages, and you can enter the code of any other. Each model knows only some of them. If yours does not know all of the languages you chose, or cannot mix them, the settings say so.
+
+| On this computer | Languages | |
+|---|---|---|
+| `qwen3-asr-1.7b` | 30 | The default |
+| `cohere-transcribe-2.0` | 14: Arabic, Chinese, Dutch, English, French, German, Greek, Italian, Japanese, Korean, Polish, Portuguese, Spanish, Vietnamese | Was more accurate than the default in a test of Korean mixed with English |
+| `cohere-transcribe-2.0-nano` | the same | For computers without a graphics card |
+| `whisper-large-v3-turbo` | about 100 | For languages that the others do not know |
+
+The larger models need about 3 GB of memory on the graphics card.
 
 ## Requirements
 
 - KDE Plasma 6 on Wayland. Other desktops are not supported.
-- An input method that KWin can start. Tested with [kime](https://github.com/Riey/kime) and fcitx5 (Hangul). Others may work.
+- An input method that KWin can start. Tested with [kime](https://github.com/Riey/kime) and fcitx5 (Hangul, Anthy). Others may work.
 - At run time: PipeWire (`pw-record`), `pactl`, `notify-send`, `wl-copy`, `kde-inhibit`, Kirigami, Kirigami Addons and KDeclarative
 - To build: Rust 1.91 or later, a C++ compiler, Qt 6 with its development files, and gettext
 - To build with local models: CMake, and the Vulkan headers with `glslc` for the graphics card
@@ -70,14 +81,16 @@ Press the shortcut to start a dictation and again to stop it.
 
 The window writes `~/.config/sorime.toml`. Every change applies to the next dictation. Downloaded models are in `~/.local/share/sorime/models`.
 
-- **Languages**: choose the ones you speak. With none chosen, the language is detected.
+- **Languages**: add all that you speak. With none chosen, the language is detected.
 - **Your words**: names and terms that are often recognized wrong.
 - **Replacements**: corrects text that is still wrong, right before it is entered.
 
 ## Known limits
 
 - Applications that talk to their input method directly, for example with `GTK_IM_MODULE=fcitx`, bypass KWin and get no dictated text. The same goes for X11 applications.
-- If you type while text is still being corrected, that text stays as it is, including mistakes.
+- If you type while text is still being corrected, that text stays as it is, including mistakes. If the recognizer changes such words later, one of them can be missing or doubled.
+- If you click into another view of a split Konsole window while you speak, the last word can appear twice.
+- Password fields get no dictated text. It waits for the next text field.
 - Line breaks and other control characters in the transcript become spaces, so dictation never runs a command in a terminal.
 
 ## How it works
@@ -93,6 +106,10 @@ flowchart LR
 KWin gives a single program the right to act as the input method. `sorime-proxy` takes that place, starts your input method on a private Wayland socket, and merges dictated text into its preedit, the underlined text that can still change.
 
 The local models recognize whole recordings. `sorime-local` finds the pauses, recognizes the current sentence again and again while it grows, and a last time after the pause.
+
+## Contributing
+
+[INVARIANTS.md](INVARIANTS.md) says what has to stay true of Sorime, and [AGENTS.md](AGENTS.md) how to work on it, for people and for coding agents. `make check` and `make e2e` test it.
 
 ## Translations
 

@@ -31,7 +31,7 @@ impl Protocol for ElevenLabs {
             query.add_all("secondary_languages", more);
         }
         // Other models refuse the parameter, whatever its value is.
-        if session.flag("multilang_mode") {
+        if session.flag("multilang_mode") && session.only_language().is_none() {
             query.add("multilang_mode", true);
         }
         query.add_some("vad_silence_threshold_secs", session.number("silence_ms").map(|ms| ms / 1000.0));

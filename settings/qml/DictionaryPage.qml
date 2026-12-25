@@ -9,35 +9,6 @@ FormCard.FormCardPage {
     title: Backend.tr("Dictionary")
     header: ErrorBanner {}
 
-    component InputRow: RowLayout {
-        Layout.fillWidth: true
-        Layout.margins: Kirigami.Units.largeSpacing + Kirigami.Units.smallSpacing
-    }
-
-    component Entry: FormCard.AbstractFormDelegate {
-        id: entry
-        property string label
-        signal removed
-
-        background: null
-        contentItem: RowLayout {
-            Controls.Label {
-                Layout.fillWidth: true
-                text: entry.label
-                textFormat: Text.PlainText
-                elide: Text.ElideRight
-            }
-            Controls.ToolButton {
-                icon.name: "edit-delete-remove"
-                text: Backend.tr("Remove")
-                display: Controls.AbstractButton.IconOnly
-                Controls.ToolTip.text: text
-                Controls.ToolTip.visible: hovered
-                onClicked: entry.removed()
-            }
-        }
-    }
-
     FormCard.FormHeader {
         title: Backend.tr("Your words")
     }
@@ -65,7 +36,7 @@ FormCard.FormCardPage {
         }
         Repeater {
             model: Backend.vocabulary
-            Entry {
+            ListEntry {
                 required property string modelData
                 required property int index
                 label: modelData
@@ -125,7 +96,7 @@ FormCard.FormCardPage {
         }
         Repeater {
             model: Backend.replacementFrom
-            Entry {
+            ListEntry {
                 required property string modelData
                 required property int index
                 label: modelData + "  →  " + (Backend.replacementTo[index] || Backend.tr("(removed)"))
@@ -134,6 +105,6 @@ FormCard.FormCardPage {
         }
     }
     FormCard.FormSectionText {
-        text: Backend.tr("Corrects text that is still wrong with the word list, right before it is entered. Latin letters match in any case and only as whole words.")
+        text: Backend.tr("Corrects text that is still wrong with the word list, right before it is entered. Upper and lower case do not matter, and only whole words are replaced.")
     }
 }

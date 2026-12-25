@@ -5,20 +5,22 @@
 use sorime::{
     config::{self, Config, Session},
     connection::{self, Connection, Error},
+    delivery::{self, Delivery, Text},
     i18n::{self, tr, trf},
     protocol::Event,
+    text,
 };
 use std::{
     collections::VecDeque,
     env, fs,
     io::{Read, Write},
     path::PathBuf,
+    pin::pin,
     process::{Command, ExitCode, Stdio},
     time::Duration,
 };
 use tokio::{
-    io::{AsyncReadExt, AsyncWriteExt},
-    net::UnixStream,
+    io::AsyncReadExt,
     process::ChildStdout,
     signal::unix::{Signal, SignalKind, signal},
     sync::mpsc,
@@ -56,11 +58,14 @@ struct Dictation {
     api_key: String,
     /// Closed at the end of the recording.
     audio: mpsc::UnboundedReceiver<Vec<u8>>,
-    proxy: mpsc::UnboundedSender<String>,
+    proxy: mpsc::UnboundedSender<Text>,
     /// Sent since the last final text, sent again after a reconnect.
     unconfirmed: VecDeque<Vec<u8>>,
-    interim: bool,
+    /// Text that is not final yet. Empty between utterances.
+    interim: String,
     stopping: bool,
+    /// Everything that was said has become final text.
+    complete: bool,
     failures: u32,
 }
 
@@ -70,9 +75,16 @@ impl Dictation {
         self.unconfirmed.drain(..excess);
     }
 
-    fn send_text(&self, kind: char, text: &str) {
-        let text = self.config.replace(&text.split_whitespace().collect::<Vec<_>>().join(" "));
-        let _ = self.proxy.send(format!("{kind}{text}\n"));
+    fn send(&self, text: fn(String) -> Text, words: &str) {
+        let _ = self.proxy.send(text(self.config.replace(&text::line(words))));
+    }
+
+    /// Seconds of audio that may contain speech without any text so far.
+    fn unheard(&self) -> usize {
+        let provider = self.session.provider;
+        let silent = !provider.is_live(&self.session.model) || provider.is_local() && !self.config.interim;
+        // Otherwise the first interim text follows the speech within 3 seconds.
+        if silent { 30 } else { 3 }
     }
 
     /// Returns when the connection should be replaced or the dictation is complete.
@@ -112,16 +124,16 @@ impl Dictation {
                         last_progress = last_frame;
                         match event {
                             Event::Interim(text) => {
-                                self.interim = true;
                                 self.failures = 0;
                                 if self.config.interim {
-                                    self.send_text('P', &text);
+                                    self.send(Text::Interim, &text);
                                 }
+                                self.interim = text;
                             }
                             Event::Final(text) => {
-                                self.interim = false;
+                                self.interim.clear();
                                 self.failures = 0;
-                                self.send_text('C', &text);
+                                self.send(Text::Final, &text);
                                 // Speech may have resumed while the final text was on its way.
                                 self.forget_audio(CHUNKS / 2);
                                 if self.stopping && !reports_end {
@@ -137,32 +149,36 @@ impl Dictation {
                         }
                     }
                 }
-                () = sleep_until(last_progress + patience), if self.stopping => break,
+                () = sleep_until(last_progress + patience), if self.stopping => {
+                    done = !reports_end;
+                    break;
+                }
                 () = sleep_until(next_ping), if remote => {
                     if last_frame.elapsed() > DEAD_AFTER {
-                        return Err(Error::Lost("no answer".into()));
+                        return Err(Error::Lost(tr("The service did not answer in time.")));
                     }
                     next_ping = Instant::now() + PING_EVERY;
                     connection.answer(Message::Ping(Default::default())).await?;
                 }
             }
-            if !self.interim {
-                // The first interim text follows the speech within 3 seconds.
-                self.forget_audio(3 * CHUNKS);
+            if self.interim.is_empty() {
+                self.forget_audio(self.unheard() * CHUNKS);
             }
             leaving |= started.elapsed() > connection.lifetime();
-            if leaving && !self.interim && !self.stopping {
+            if leaving && self.interim.is_empty() && !self.stopping {
                 break;
             }
         }
         connection.close().await;
+        // Silence at the end is normal only for services that do not report it.
+        self.complete = done && self.interim.is_empty();
         Ok(())
     }
 
-    async fn run(mut self) -> Result<(), String> {
+    async fn run(&mut self) -> Result<(), String> {
         loop {
             match self.listen().await {
-                Ok(()) if self.stopping => return Ok(()),
+                Ok(()) if self.stopping => return if self.complete { Ok(()) } else { Err(incomplete()) },
                 Ok(()) => {}
                 Err(e) => {
                     self.failures += 1;
@@ -181,48 +197,17 @@ fn stop_limit(session: &Session) -> Duration {
     if session.provider.is_local() { LOCAL_STOP_LIMIT } else { STOP_LIMIT }
 }
 
-/// Waits a moment, because KWin restarts the proxy after a crash.
-async fn connect_proxy() -> Result<UnixStream, String> {
-    let path = runtime_file("sorime.sock");
-    for _ in 0..30 {
-        if let Ok(stream) = UnixStream::connect(&path).await {
-            return Ok(stream);
-        }
-        sleep(Duration::from_millis(100)).await;
-    }
-    Err(tr("Dictation is not connected to KWin. Open Sorime Settings to connect it."))
-}
-
-/// Writes lines until the sender is gone and reconnects when the proxy restarts. Returns the text
-/// that found no text field.
-async fn feed_proxy(mut stream: UnixStream, mut lines: mpsc::UnboundedReceiver<String>) -> Result<String, String> {
-    let mut buffer = [0; 256];
-    loop {
-        let alive = tokio::select! {
-            line = lines.recv() => match line {
-                Some(line) => stream.write_all(line.as_bytes()).await.is_ok(),
-                None => {
-                    let mut undelivered = Vec::new();
-                    let _ = stream.shutdown().await;
-                    let _ = stream.read_to_end(&mut undelivered).await;
-                    return Ok(String::from_utf8_lossy(&undelivered).into_owned());
-                }
-            },
-            read = stream.read(&mut buffer) => matches!(read, Ok(1..)),
-        };
-        if !alive {
-            sleep(Duration::from_millis(200)).await;
-            stream = connect_proxy().await?;
-        }
-    }
+fn incomplete() -> String {
+    tr("The last words may be missing, because no result arrived for them.")
 }
 
 async fn record(mut recording: ChildStdout, rate: u32, audio: mpsc::UnboundedSender<Vec<u8>>) {
     let (mut peak, mut chunks) = (0, 0);
     // 16-bit samples.
     let size = rate as usize / CHUNKS * 2;
-    let mut data = vec![0; size];
-    while recording.read_exact(&mut data).await.is_ok() {
+    let mut data = Vec::with_capacity(size);
+    // The last piece may be shorter.
+    while (&mut recording).take(size as u64).read_to_end(&mut data).await.is_ok_and(|n| n > 0) {
         if chunks < 30 {
             chunks += 1;
             let loudest = data.as_chunks().0.iter().map(|s| i16::from_le_bytes(*s).unsigned_abs()).max();
@@ -231,7 +216,7 @@ async fn record(mut recording: ChildStdout, rate: u32, audio: mpsc::UnboundedSen
                 notify(&tr("The microphone is silent. Check the input device."), "normal");
             }
         }
-        if audio.send(std::mem::replace(&mut data, vec![0; size])).is_err() {
+        if audio.send(std::mem::replace(&mut data, Vec::with_capacity(size))).is_err() {
             break;
         }
     }
@@ -251,7 +236,8 @@ async fn dictate(term: &mut Signal, int: &mut Signal) -> Result<(), String> {
     let rate = connection::rate(&session);
     let limit = stop_limit(&session);
     let notifications = config.notifications;
-    let proxy = connect_proxy().await?;
+    let path = runtime_file("sorime.sock");
+    let proxy = delivery::connect(&path).await?;
 
     let mut recorder = tokio::process::Command::new("pw-record");
     recorder.args(["--raw", &format!("--rate={rate}"), "--channels=1", "--format=s16"]);
@@ -277,58 +263,85 @@ async fn dictate(term: &mut Signal, int: &mut Signal) -> Result<(), String> {
     }
 
     let (audio_tx, audio) = mpsc::unbounded_channel();
-    let (proxy_tx, lines) = mpsc::unbounded_channel();
+    let (proxy_tx, texts) = mpsc::unbounded_channel();
     tokio::spawn(record(recording, rate, audio_tx));
-    let mut feeder = tokio::spawn(feed_proxy(proxy, lines));
-    let dictation = Dictation {
+    let mut feeder = tokio::spawn(Delivery::new(path, proxy).run(texts));
+    let mut dictation = Dictation {
         config,
         session,
         api_key,
         audio,
         proxy: proxy_tx,
         unconfirmed: VecDeque::new(),
-        interim: false,
+        interim: String::new(),
         stopping: false,
+        complete: false,
         failures: 0,
     };
-    // Owns the sender for `feeder`: the text is complete when it ends or is dropped.
-    let mut running = Box::pin(dictation.run());
     if notifications {
         notify(&tr("Listening"), "low");
     }
 
     // Outside of the macro, where xgettext finds it.
     let interrupted = || tr("The recording stopped. Check the microphone.");
-    let result = tokio::select! {
-        result = &mut running => result.and(Err(interrupted())),
-        // It ends by itself only when the proxy is gone.
-        result = &mut feeder => return result.map_err(|e| e.to_string())?.map(drop),
-        () = stop_requested(term, int) => {
-            if let Some(pid) = recorder.id() {
-                // SAFETY: the child was not waited for, so the pid is still its own.
-                unsafe { libc::kill(pid as i32, libc::SIGTERM) };
+    let result = {
+        let mut running = pin!(dictation.run());
+        tokio::select! {
+            result = &mut running => result.and(Err(interrupted())),
+            // It ends by itself only when the proxy is gone.
+            delivered = &mut feeder => {
+                let (undelivered, result) = delivered.map_err(|e| e.to_string())?;
+                return result.map_err(|e| hand_over(&undelivered, Some(e)).unwrap_or_default());
             }
-            timeout(limit, &mut running).await.unwrap_or(Ok(()))
+            () = stop_requested(term, int) => {
+                if let Some(pid) = recorder.id() {
+                    // SAFETY: the child was not waited for, so the pid is still its own.
+                    unsafe { libc::kill(pid as i32, libc::SIGTERM) };
+                }
+                timeout(limit, &mut running).await.unwrap_or_else(|_| Err(incomplete()))
+            }
         }
     };
-    drop(running);
-    let undelivered = feeder.await.map_err(|e| e.to_string())??;
-    if !undelivered.is_empty() {
-        copy(&undelivered);
-        notify(&tr("There was no text field. The remaining text is in the clipboard."), "normal");
-    } else if notifications && result.is_ok() {
-        notify(&tr("Finished"), "low");
+    if !dictation.interim.is_empty() {
+        // Better than nothing: no final text will come.
+        dictation.send(Text::Final, &dictation.interim);
     }
-    result
+    // The text is complete when its sender is gone.
+    drop(dictation);
+    let (undelivered, delivered) = feeder.await.map_err(|e| e.to_string())?;
+    match hand_over(&undelivered, result.and(delivered).err()) {
+        Some(problem) => Err(problem),
+        None => {
+            if notifications && undelivered.is_empty() {
+                notify(&tr("Finished"), "low");
+            }
+            Ok(())
+        }
+    }
 }
 
-fn copy(text: &str) {
-    if let Ok(mut child) = Command::new("wl-copy").stdin(Stdio::piped()).spawn() {
-        if let Some(mut stdin) = child.stdin.take() {
-            let _ = stdin.write_all(text.as_bytes());
-        }
-        let _ = child.wait();
+/// Gives text without a text field to the user. Returns what he has to know about failures.
+fn hand_over(text: &str, problem: Option<String>) -> Option<String> {
+    if text.is_empty() {
+        return problem;
     }
+    let copied = copy(text);
+    let place = match copied {
+        Ok(()) => tr("There was no text field. The remaining text is in the clipboard."),
+        Err(_) => trf("There was no text field, and the clipboard cannot be used. The remaining text: {}", text),
+    };
+    if problem.is_none() && copied.is_ok() {
+        notify(&place, "normal");
+        return None;
+    }
+    Some(problem.into_iter().chain([place]).collect::<Vec<_>>().join("\n"))
+}
+
+fn copy(text: &str) -> std::io::Result<()> {
+    let mut child = Command::new("wl-copy").stdin(Stdio::piped()).spawn()?;
+    let written = child.stdin.take().expect("stdin is piped").write_all(text.as_bytes());
+    let status = child.wait()?;
+    written.and(if status.success() { Ok(()) } else { Err(std::io::Error::other(status.to_string())) })
 }
 
 async fn run() -> Result<(), String> {

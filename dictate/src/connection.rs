@@ -108,7 +108,7 @@ impl Socket {
             value.set_sensitive(true);
             request.headers_mut().insert(HeaderName::from_static(name), value);
         }
-        let (ws, _) = timeout(OPEN_LIMIT, connect_async(request)).await.map_err(|_| lost("timed out"))??;
+        let (ws, _) = timeout(OPEN_LIMIT, connect_async(request)).await.map_err(|_| lost(tr("The service did not answer in time.")))??;
         let mut socket = Self { ws, protocol };
         let messages = socket.protocol.open();
         socket.send(messages).await?;
@@ -117,13 +117,13 @@ impl Socket {
 
     async fn send(&mut self, messages: Vec<Message>) -> Result<(), Error> {
         for message in messages {
-            timeout(SEND_LIMIT, self.ws.send(message)).await.map_err(|_| lost("timed out"))??;
+            timeout(SEND_LIMIT, self.ws.send(message)).await.map_err(|_| lost(tr("The service did not answer in time.")))??;
         }
         Ok(())
     }
 
     async fn next(&mut self) -> Result<Vec<Event>, Error> {
-        match self.ws.next().await.ok_or_else(|| lost("connection closed"))?? {
+        match self.ws.next().await.ok_or_else(|| lost(tr("The connection was closed.")))?? {
             frame @ (Message::Text(_) | Message::Binary(_)) => {
                 let message: Value = serde_json::from_slice(&frame.into_data()).map_err(lost)?;
                 Ok(self.protocol.receive(message))
@@ -135,7 +135,7 @@ impl Socket {
                     (1000 | 1005, events) if !events.is_empty() => Ok(events),
                     // Settings or a key that the server does not accept.
                     (1007 | 1008 | 3000 | 4000..=4499, _) => Err(Error::Refused(format!("{reason} ({code})"))),
-                    _ => Err(Error::Lost(format!("connection closed: {reason} ({code})"))),
+                    _ => Err(Error::Lost(format!("{} {reason} ({code})", tr("The connection was closed.")))),
                 }
             }
             _ => Ok(Vec::new()),
@@ -144,21 +144,23 @@ impl Socket {
 }
 
 impl Worker {
-    fn start(session: &Session) -> Result<Self, Error> {
+    async fn start(session: &Session) -> Result<Self, Error> {
         let job = models::Job::new(session).map_err(Error::Refused)?;
         let program = std::env::current_exe().map_err(refused)?.with_file_name("sorime-local");
         if !program.exists() {
             return Err(Error::Refused(tr("Sorime was built without local models.")));
         }
         let mut child = Command::new(program)
-            .arg(serde_json::to_string(&job).map_err(refused)?)
             .stdin(Stdio::piped())
             .stdout(Stdio::piped())
             .kill_on_drop(true)
             .spawn()
             .map_err(refused)?;
         let lines = BufReader::new(child.stdout.take().expect("stdout is piped")).lines();
-        Ok(Self { input: child.stdin.take(), child, lines })
+        let mut input = child.stdin.take().expect("stdin is piped");
+        let job = serde_json::to_string(&job).map_err(refused)? + "\n";
+        input.write_all(job.as_bytes()).await.map_err(refused)?;
+        Ok(Self { input: Some(input), child, lines })
     }
 
     async fn next(&mut self) -> Result<Vec<Event>, Error> {
@@ -188,7 +190,7 @@ impl Connection {
                 }
                 (connection, SETUP_LIMIT)
             }
-            None => (Self::Worker(Box::new(Worker::start(session)?)), LOAD_LIMIT),
+            None => (Self::Worker(Box::new(Worker::start(session).await?)), LOAD_LIMIT),
         };
         let ready = async {
             loop {
@@ -204,7 +206,7 @@ impl Connection {
                 }
             }
         };
-        timeout(limit, ready).await.map_err(|_| lost("timed out"))??;
+        timeout(limit, ready).await.map_err(|_| lost(tr("The service did not answer in time.")))??;
         Ok(connection)
     }
 

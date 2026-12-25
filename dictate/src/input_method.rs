@@ -187,7 +187,7 @@ mod tests {
     }
 
     #[test]
-    fn detection_order() {
+    fn inv05_detection_order() {
         let all = methods(&[FCITX, KIME, IBUS]);
         let pick = |previous, names: Vec<String>| choose(&all, previous, || names).unwrap().id.clone();
         assert_eq!(pick(Some("kime.desktop\n"), vec!["fcitx".into()]), KIME);
@@ -199,14 +199,14 @@ mod tests {
     }
 
     #[test]
-    fn variables_name_input_methods_not_protocols() {
+    fn inv05_variables_name_input_methods_not_protocols() {
         assert_eq!(env_hints(&[("QT_IM_MODULES", "wayland;kime"), ("XMODIFIERS", "@im=fcitx")]), ["fcitx", "kime"]);
         // "wayland" is part of the names of fcitx5 and IBus.
         assert!(env_hints(&[("QT_IM_MODULE", "wayland"), ("GTK_IM_MODULE", "xim")]).is_empty());
     }
 
     #[test]
-    fn desktop_files() {
+    fn inv05_desktop_files() {
         let text = "# c\n[Desktop Entry]\nName=N\nName[ko]=한글\nExec=/usr/bin/x --reopen\nX-KDE-Wayland-VirtualKeyboard=true\n[Desktop Action a]\nExec=no\n";
         let method = InputMethod::parse("x.desktop", text, "ko").unwrap();
         assert_eq!((method.name.as_str(), method.exec.as_str()), ("한글", "/usr/bin/x --reopen"));
@@ -216,7 +216,7 @@ mod tests {
     }
 
     #[test]
-    fn user_files_replace_system_files() {
+    fn inv05_user_files_replace_system_files() {
         let root = env::temp_dir().join(format!("sorime-test-{}", std::process::id()));
         let (user, system) = (root.join("user"), root.join("system"));
         let entry = |exec: &str, more: &str| format!("[Desktop Entry]\nExec={exec}\nX-KDE-Wayland-VirtualKeyboard=true\n{more}");
