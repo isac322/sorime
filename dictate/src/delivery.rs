@@ -51,11 +51,15 @@ pub struct Delivery {
     answers: Vec<u8>,
     /// The proxy acknowledges final texts. One of an older version does not.
     acknowledges: bool,
+    /// The request for acknowledgements was answered on this connection.
+    answered: bool,
+    /// How many of the open texts were written to this connection.
+    written: usize,
 }
 
 impl Delivery {
     pub fn new(path: PathBuf, stream: UnixStream) -> Self {
-        Self { path, stream, open: VecDeque::new(), interim: None, answers: Vec::new(), acknowledges: false }
+        Self { path, stream, open: VecDeque::new(), interim: None, answers: Vec::new(), acknowledges: false, answered: false, written: 0 }
     }
 
     /// Delivers texts until the sender is gone, also to a restarted proxy. Returns the text that
@@ -80,14 +84,27 @@ impl Delivery {
                     }
                 };
                 self.answers.clear();
+                self.answered = false;
+                if !self.acknowledges {
+                    // An older version has entered what it got, and never said so.
+                    self.open.drain(..self.written);
+                }
+                self.written = 0;
                 let again: String = ["A\n"].into_iter().chain(self.open.iter().map(String::as_str)).chain(self.interim.as_deref()).collect();
                 alive = self.stream.write_all(again.as_bytes()).await.is_ok();
+                if alive {
+                    self.written = self.open.len();
+                }
             }
             alive = tokio::select! {
                 text = texts.recv() => match text {
                     Some(text) => {
                         self.remember(&text);
-                        self.stream.write_all(text.line().as_bytes()).await.is_ok()
+                        let written = self.stream.write_all(text.line().as_bytes()).await.is_ok();
+                        if written {
+                            self.written = self.open.len();
+                        }
+                        written
                     }
                     None => {
                         let _ = self.stream.shutdown().await;
@@ -126,8 +143,9 @@ impl Delivery {
     fn read_answers(&mut self) {
         while self.answers.starts_with(b"A\n") {
             self.answers.drain(..2);
+            self.acknowledges = true;
             // The first one answers the request itself.
-            if std::mem::replace(&mut self.acknowledges, true) {
+            if std::mem::replace(&mut self.answered, true) {
                 self.open.pop_front();
             }
         }
@@ -192,10 +210,33 @@ mod tests {
         drop(first);
         let mut second = p.accept().await;
         expect(&mut second, &["A", "Ctwo", "Pthree"]).await;
-        second.write_all(b"A\nA\n").await.unwrap();
-        drop(p.texts);
-        expect(&mut second, &[""]).await;
+        // Only the request is answered, not the text.
+        second.write_all(b"A\n").await.unwrap();
         drop(second);
+        let mut third = p.accept().await;
+        expect(&mut third, &["A", "Ctwo", "Pthree"]).await;
+        third.write_all(b"A\nA\n").await.unwrap();
+        drop(p.texts);
+        expect(&mut third, &[""]).await;
+        drop(third);
+        assert_eq!(p.delivery.await.unwrap(), (String::new(), Ok(())));
+    }
+
+    #[tokio::test]
+    async fn inv11_text_entered_by_an_older_version_is_not_repeated() {
+        let p = proxy("replaced").await;
+        let mut old = p.accept().await;
+        p.say("eins");
+        expect(&mut old, &["A", "Ceins"]).await;
+        drop(old);
+        let mut new = p.accept().await;
+        expect(&mut new, &["A"]).await;
+        p.say("zwei");
+        expect(&mut new, &["Czwei"]).await;
+        new.write_all(b"A\nA\n").await.unwrap();
+        drop(p.texts);
+        expect(&mut new, &[""]).await;
+        drop(new);
         assert_eq!(p.delivery.await.unwrap(), (String::new(), Ok(())));
     }
 
@@ -214,6 +255,21 @@ mod tests {
         second.write_all(b"A\nlast").await.unwrap();
         drop(second);
         assert_eq!(p.delivery.await.unwrap(), ("last".into(), Ok(())), "no text field: it comes back");
+    }
+
+    /// It keeps running after an update and ignores the request for acknowledgements.
+    #[tokio::test]
+    async fn inv11_a_proxy_of_an_older_version_works() {
+        for returned in ["", " zwei"] {
+            let p = proxy("old").await;
+            let mut stream = p.accept().await;
+            p.say("eins");
+            drop(p.texts);
+            expect(&mut stream, &["A", "Ceins", ""]).await;
+            stream.write_all(returned.as_bytes()).await.unwrap();
+            drop(stream);
+            assert_eq!(p.delivery.await.unwrap(), (returned.into(), Ok(())));
+        }
     }
 
     #[tokio::test]

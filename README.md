@@ -39,6 +39,8 @@ The settings offer more than 100 languages, and you can enter the code of any ot
 | `cohere-transcribe-2.0-nano` | the same | For computers without a graphics card |
 | `whisper-large-v3-turbo` | about 100 | For languages that the others do not know |
 
+In a test with 18 recordings, in which speakers of two or three languages follow each other, `qwen3-asr-1.7b` got 2.3 % of the letters wrong and `whisper-large-v3-turbo` 4.3 %. The nine mixes contained 12 languages. Switching languages within a sentence was not part of this test.
+
 The larger models need about 3 GB of memory on the graphics card.
 
 ## Requirements
