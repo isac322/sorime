@@ -22,7 +22,7 @@ Choose a service or a local model in the settings. Each one shows only the setti
 | ElevenLabs | `scribe_v3_live`, `scribe_v2_realtime` | your words, background voices, filler words |
 | Soniox | `stt-rt-v6`, `stt-rt-v5` | your words, context, only the chosen languages |
 | Mistral | `voxtral-mini-transcribe-realtime-3-1`, `-3` | your words, delay |
-| This computer | `qwen3-asr-1.7b` (2.2 GB), `cohere-transcribe-2.0` (2.4 GB), `cohere-transcribe-2.0-nano` (0.5 GB), `whisper-large-v3-turbo` (0.9 GB) | graphics card or processor; Cohere: filler words; Qwen: your words, context |
+| This computer | `cohere-transcribe-2.0` (2.4 GB), `whisper-large-v3-turbo` (0.9 GB), `qwen3-asr-1.7b` (2.2 GB), `cohere-transcribe-2.0-nano` (0.5 GB) | graphics card or processor; Cohere: filler words; Qwen: your words, context |
 
 The base URL can be changed, for a proxy or a server that is compatible with one of these services. You can also enter the name of another model of the service, or the path of another GGUF file for [transcribe.cpp](https://github.com/handy-computer/transcribe.cpp).
 
@@ -34,12 +34,31 @@ The settings offer more than 100 languages, and you can enter the code of any ot
 
 | On this computer | Languages | |
 |---|---|---|
-| `qwen3-asr-1.7b` | 30 | The default |
-| `cohere-transcribe-2.0` | 14: Arabic, Chinese, Dutch, English, French, German, Greek, Italian, Japanese, Korean, Polish, Portuguese, Spanish, Vietnamese | Was more accurate than the default in a test of Korean mixed with English |
-| `cohere-transcribe-2.0-nano` | the same | For computers without a graphics card |
-| `whisper-large-v3-turbo` | about 100 | For languages that the others do not know |
+| `cohere-transcribe-2.0` | 14: Arabic, Chinese, Dutch, English, French, German, Greek, Italian, Japanese, Korean, Polish, Portuguese, Spanish, Vietnamese | The default if it knows all of your languages |
+| `whisper-large-v3-turbo` | about 100 | The default for all other languages |
+| `qwen3-asr-1.7b` | 30 | For people who change the language only between sentences |
+| `cohere-transcribe-2.0-nano` | the same as `cohere-transcribe-2.0` | For computers without a graphics card |
 
-In a test with 18 recordings, in which speakers of two or three languages follow each other, `qwen3-asr-1.7b` got 2.3 % of the letters wrong and `whisper-large-v3-turbo` 4.3 %. The nine mixes contained 12 languages. Switching languages within a sentence was not part of this test.
+The default follows your languages until you choose or download a model.
+
+### Accuracy with mixed languages
+
+Wrong letters in 150 recordings of people who mix two languages, mostly within a sentence. Lower is better. All models got the same recordings through Sorime, at the speed of speech.
+
+| Recordings | | `gemini-transcribe-live-1` | `cohere-transcribe-2.0` | `whisper-large-v3-turbo` | `qwen3-asr-1.7b` |
+|---|---|---|---|---|---|
+| Korean and English ([HiKE](https://huggingface.co/datasets/thetaone-ai/HiKE)) | 60 | 7.9 % | 11.8 % | 17.5 % | 16.9 % |
+| Korean and Japanese ([thetaone-ai](https://huggingface.co/datasets/thetaone-ai/Korean-Japanese-Code-Switching-Speech)) | 20 | 24.2 % | 30.5 % | 44.5 % | 42.4 % |
+| 14 languages, each with English ([CS-FLEURS](https://huggingface.co/datasets/byan/cs-fleurs), read) | 70 | 9.2 % | 23.4 % | 18.3 % | 28.2 % |
+| All | 150 | 9.5 % | 20.4 % | 19.2 % | 25.6 % |
+| Only languages that Cohere knows | 125 | 7.0 % | 10.5 % | 16.5 % | 18.5 % |
+| With a language that Cohere does not know | 25 | 17.9 % | 53.3 % | 28.4 % | 49.4 % |
+
+- An English word in the letters of the other language counts as wrong, except for the loanwords that HiKE lists. So the numbers are too high for languages with other letters, such as Hindi, Telugu and Japanese.
+- There are only five recordings for each language of CS-FLEURS. That is too few to compare single languages.
+- All models sometimes translate the words of one language into the other, or write them by their sound.
+- When the language changes only between sentences, `qwen3-asr-1.7b` was better: 2.3 % against 4.3 % of `whisper-large-v3-turbo`, in 18 recordings with 12 languages.
+- The other services were not measured.
 
 The larger models need about 3 GB of memory on the graphics card.
 

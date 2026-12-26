@@ -14,7 +14,7 @@ use sorime::{
 use serde::Deserialize;
 use serde_json::json;
 use std::{
-    collections::{BTreeMap, HashSet},
+    collections::BTreeMap,
     env,
     fmt::Display,
     process::Command,
@@ -263,7 +263,9 @@ impl BackendRust {
     fn config(&self) -> Config {
         let mut providers = self.all.clone();
         let own = providers.entry(self.provider.to_string()).or_default();
-        own.model = self.model.to_string().trim().into();
+        if self.provider.to_string() != catalog::LOCAL {
+            own.model = self.model.to_string().trim().into();
+        } // Otherwise only a choice is stored, because the default follows the languages.
         own.base_url = self.base_url.to_string().trim().into();
         own.api_key_command = self.api_key_command.to_string().trim().into();
         providers.retain(|_, p| *p != ProviderConfig::default());
@@ -387,7 +389,7 @@ impl qobject::Backend {
             self.set_error(QString::from(&trf("Unknown provider: {}", id)));
             return;
         };
-        let model = if own.model.is_empty() { provider.models[0] } else { &own.model };
+        let model = if own.model.is_empty() { provider.default_model(&strings(&self.languages)) } else { &own.model };
         let changed = self.provider.to_string() != provider.id;
         self.as_mut().set_provider(QString::from(provider.id));
         self.as_mut().set_base_url(QString::from(&own.base_url));
@@ -411,7 +413,7 @@ impl qobject::Backend {
 
     fn check_languages(self: Pin<&mut Self>) {
         let (model, chosen) = (self.model.to_string(), strings(&self.languages));
-        let count = chosen.iter().map(|l| languages::base(l)).collect::<HashSet<_>>().len();
+        let count = languages::count(&chosen);
         let missing = list(chosen.iter().filter(|l| !languages::supports(&model, l, count)));
         self.set_missing_languages(missing);
     }
@@ -438,10 +440,21 @@ impl qobject::Backend {
 
     fn change_model(mut self: Pin<&mut Self>, model: &QString) {
         self.as_mut().set_model(model.clone());
+        self.as_mut().choose_model();
+        self.as_mut().show_again();
+        self.save();
+    }
+
+    /// From now on the shown model stays, whatever the default is.
+    fn choose_model(mut self: Pin<&mut Self>) {
+        let (provider, model) = (self.provider.to_string(), self.model.to_string());
+        self.as_mut().rust_mut().all.entry(provider).or_default().model = model.trim().into();
+    }
+
+    fn show_again(mut self: Pin<&mut Self>) {
         self.as_mut().keep_provider();
         let provider = self.provider.to_string();
-        self.as_mut().show_provider(&provider);
-        self.save();
+        self.show_provider(&provider);
     }
 
     /// Copies the shown settings to those of all providers.
@@ -480,6 +493,9 @@ impl qobject::Backend {
 
     fn download_model(mut self: Pin<&mut Self>) {
         let Some(model) = models::model(&self.model.to_string()).filter(|_| !self.downloading) else { return };
+        // Another language must not replace a model that was downloaded.
+        self.as_mut().choose_model();
+        self.as_mut().save();
         let stop = Arc::new(AtomicBool::new(false));
         self.as_mut().rust_mut().stop_download = stop.clone();
         self.as_mut().set_error(QString::default());
@@ -582,7 +598,8 @@ impl qobject::Backend {
             languages.push(code);
         }
         self.as_mut().set_languages(list(languages));
-        self.as_mut().check_languages();
+        // The default model may be another one now.
+        self.as_mut().show_again();
         self.save();
     }
 

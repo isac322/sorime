@@ -1,6 +1,8 @@
 //! Languages of speech. No language is special: the user lists the ones he speaks, and all of them
 //! may be mixed.
 
+use std::collections::HashSet;
+
 /// Offered in the settings, as BCP-47 codes. Others can be entered. The first one of a language is
 /// sent to services that want a region where the user gave none.
 pub const OFFERED: &[&str] = &[
@@ -85,6 +87,11 @@ pub fn supports(model: &str, language: &str, count: usize) -> bool {
         return matches!(base(language), "yue") || base(language).len() == 2;
     }
     table(model).is_none_or(|(all, mixed)| (if count > 1 { mixed } else { all }).split_whitespace().any(|l| l == base(language)))
+}
+
+/// Number of different languages, whatever their regions.
+pub fn count(languages: &[String]) -> usize {
+    languages.iter().map(|l| base(l)).collect::<HashSet<_>>().len()
 }
 
 /// Languages of the user, each once, that the model can recognize together.
@@ -183,6 +190,16 @@ mod tests {
         assert_eq!(usable("nova-3", &list(&["sw-KE", "de-DE", "de-AT"])), ["de"]);
         assert_eq!(usable("gpt-live-transcribe", &list(&["ceb-PH", "de-DE", "yue-Hant-HK"])), ["de", "yue"]);
         assert_eq!(usable("my-own", &list(&["sw-KE", "de-DE"])), ["sw", "de"]);
+    }
+
+    #[test]
+    fn inv02_the_default_local_model_knows_the_languages() {
+        use crate::catalog::{COHERE, LOCAL, WHISPER, provider};
+        let default = |codes: &[&str]| provider(LOCAL).unwrap().default_model(&list(codes));
+        assert_eq!(default(&[]), COHERE);
+        assert_eq!(default(&["ja-JP", "pt-BR", "cmn-Hans-CN"]), COHERE);
+        assert_eq!(default(&["ja-JP", "ru-RU"]), WHISPER, "one unknown language is enough");
+        assert_eq!(default(&["tlh"]), WHISPER);
     }
 
     #[test]
