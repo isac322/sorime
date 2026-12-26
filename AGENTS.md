@@ -21,7 +21,7 @@ No test can judge these. Look at them yourself:
 ## Release
 
 1. Raise `version` in `Cargo.toml`, let `cargo check` update `Cargo.lock`, and merge that.
-2. The owner pushes the tag `v` + version on `main`. `release.yml` runs all checks, builds the Arch package, installs it in a clean container (`tests/package.sh`) and publishes it. A wrong tag publishes nothing.
+2. The owner pushes the tag `v` + version on `main`. `release.yml` runs all checks, builds the Arch package for each kind of processor, installs them in clean containers (`tests/package.sh`) and publishes them. `packaging/release-notes.md` tells users which one to download. A wrong tag publishes nothing.
 
 ## Where things are
 

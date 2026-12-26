@@ -80,13 +80,13 @@ sudo pacman -S --needed base-devel rust qt6-base qt6-declarative kirigami kiriga
 
 ### Arch Linux 패키지
 
-최신 [릴리즈](https://github.com/isac322/sorime/releases)에서 패키지를 내려받아 설치합니다.
+최신 x86 프로세서(AMD, Intel)용, 오래된 x86 프로세서용, 64비트 ARM용 패키지가 있습니다. 최신 [릴리즈](https://github.com/isac322/sorime/releases/latest)의 설명에 있는 명령을 실행하면 어떤 파일이 필요한지 알 수 있습니다. 내려받아 설치합니다.
 
 ```sh
-sudo pacman -U sorime-*-x86_64.pkg.tar.zst
+sudo pacman -U sorime-*.pkg.tar.zst
 ```
 
-로컬 모델에는 AVX2를 지원하는 프로세서가 필요합니다. 2013년 이후 제품은 대부분 지원하며, 더 오래된 프로세서에서는 소스로 설치하세요. Manjaro처럼 Arch의 업데이트를 늦게 받는 배포판에는 패키지에 필요한 라이브러리 버전이 아직 없을 수 있습니다. 전에 소스로 설치했다면 먼저 같은 `PREFIX`로 `make uninstall`을 실행하세요.
+Manjaro처럼 Arch의 업데이트를 늦게 받는 배포판에는 패키지에 필요한 라이브러리 버전이 아직 없을 수 있습니다. 전에 소스로 설치했다면 먼저 같은 `PREFIX`로 `make uninstall`을 실행하세요.
 
 ### 소스로 설치
 

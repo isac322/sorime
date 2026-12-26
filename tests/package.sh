@@ -9,6 +9,14 @@ fail() {
     exit 1
 }
 
+# The oldest processor that the package is for.
+case $1 in
+  *-x86_64_v3.pkg.*) emulator='qemu-x86_64 -cpu Haswell' ;;
+  *-x86_64.pkg.*) emulator='qemu-x86_64 -cpu qemu64' ;;
+  *-aarch64.pkg.*) emulator='qemu-aarch64 -cpu cortex-a53' ;;
+  *) fail "unknown processor: $1" ;;
+esac
+
 pacman -Syu --noconfirm >/dev/null
 pacman -U --noconfirm "$1" >/dev/null
 
@@ -42,5 +50,14 @@ status=0
 output=$(timeout 15 dbus-run-session sorime-settings 2>&1) || status=$?
 [ $status = 124 ] || fail "sorime-settings ended with $status: $output"
 ! grep -E 'is not installed|is not a type|failed to load|unavailable' <<<"$output" || fail 'sorime-settings has no window'
+
+# Recognizes a second of silence. Wrong compiler options end this with an illegal instruction.
+pacman -S --noconfirm --needed qemu-user >/dev/null
+model=$HOME/tiny.gguf
+curl -sSfL --retry 3 -o "$model" https://huggingface.co/handy-computer/whisper-tiny-gguf/resolve/1bd61cda36bbd22c88fc5a33842498a6e1d30f45/whisper-tiny-Q8_0.gguf
+sha256sum --quiet -c <<<"325b9c7997cd1eff81ef709d55766565e71be696130cc3a3d444713798706834  $model"
+job='{"model":"'$model'","languages":[],"words":[],"prompt":null,"clean":false,"interim":true,"silence_ms":500,"interval_ms":500,"device":"cpu"}'
+output=$(timeout 600 $emulator /usr/bin/sorime-local <<<"$job" 2>&1) || fail "sorime-local with $emulator: $output"
+grep -qx R <<<"$output" || fail "sorime-local with $emulator: $output"
 
 echo "$(basename "$1") works."

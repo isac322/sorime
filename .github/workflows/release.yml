@@ -39,8 +39,16 @@ jobs:
     needs: invariants
     # The jobs before it are skipped in a pull request, where check.yml runs by itself.
     if: ${{ !failure() && !cancelled() }}
-    runs-on: ubuntu-latest
-    container: archlinux:base-devel
+    strategy:
+      matrix:
+        # packaging/release-notes.md tells users which one they need.
+        include:
+          - { cpu: x86_64, runner: ubuntu-latest, image: "archlinux:base-devel" }
+          - { cpu: x86_64_v3, runner: ubuntu-latest, image: "archlinux:base-devel" }
+          # Arch Linux has no image for ARM.
+          - { cpu: aarch64, runner: ubuntu-24.04-arm, image: "menci/archlinuxarm:base-devel" }
+    runs-on: ${{ matrix.runner }}
+    container: ${{ matrix.image }}
     steps:
       - run: pacman -Syu --noconfirm --needed git
       - uses: actions/checkout@v4
@@ -52,27 +60,67 @@ jobs:
           install -d dist
           chown -R build .
           cd packaging/arch
-          runuser -u build -- env PKGDEST="$GITHUB_WORKSPACE/dist" makepkg --syncdeps --noconfirm
+          runuser -u build -- env PKGDEST="$GITHUB_WORKSPACE/dist" SORIME_CPU=${{ matrix.cpu }} makepkg --syncdeps --noconfirm
+          # pacman knows no x86_64_v3, so only the name of the file tells.
+          cd ../../dist
+          for file in *.pkg.tar.zst; do
+            name=${file%-*}-${{ matrix.cpu }}.pkg.tar.zst
+            [ "$file" = "$name" ] || mv "$file" "$name"
+          done
       - uses: actions/upload-artifact@v4
         with:
-          name: package
+          name: package-${{ matrix.cpu }}
           path: dist/*.pkg.tar.zst
           if-no-files-found: error
 
   install:
     needs: package
     if: ${{ !failure() && !cancelled() }}
+    strategy:
+      matrix:
+        include:
+          - { cpu: x86_64, runner: ubuntu-latest, image: "archlinux:base" }
+          - { cpu: x86_64_v3, runner: ubuntu-latest, image: "archlinux:base" }
+          - { cpu: aarch64, runner: ubuntu-24.04-arm, image: "menci/archlinuxarm:base" }
+    runs-on: ${{ matrix.runner }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with:
+          name: package-${{ matrix.cpu }}
+          path: dist
+      - run: docker run --rm --volume "$PWD:/src:ro" ${{ matrix.image }} sh -c '/src/tests/package.sh /src/dist/*.pkg.tar.zst'
+
+  # Also in a pull request: its summary shows the notes.
+  notes:
+    needs: install
+    if: ${{ !failure() && !cancelled() }}
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
       - uses: actions/download-artifact@v4
         with:
-          name: package
+          pattern: package-*
           path: dist
-      - run: docker run --rm --volume "$PWD:/src:ro" archlinux:base sh -c '/src/tests/package.sh /src/dist/*.pkg.tar.zst'
+          merge-multiple: true
+      - run: |
+          version=$(basename dist/*-x86_64.pkg.tar.zst -x86_64.pkg.tar.zst)
+          sed "s/@VERSION@/${version#sorime-}/g" packaging/release-notes.md > notes.md
+          cat notes.md >> "$GITHUB_STEP_SUMMARY"
+          cd dist
+          # The notes name exactly the files of the release.
+          diff <(grep -o 'sorime-[^ `*]*\.zst' ../notes.md | sort -u) <(printf '%s\n' *.zst | sort)
+          sha256sum -- *.pkg.tar.zst | tee SHA256SUMS
+      - uses: actions/upload-artifact@v4
+        with:
+          name: release
+          path: |
+            notes.md
+            dist
+          if-no-files-found: error
 
   publish:
-    needs: install
+    needs: notes
     if: ${{ github.event_name == 'push' && !failure() && !cancelled() }}
     runs-on: ubuntu-latest
     permissions:
@@ -80,10 +128,8 @@ jobs:
     steps:
       - uses: actions/download-artifact@v4
         with:
-          name: package
-      - run: |
-          sha256sum -- *.pkg.tar.zst > SHA256SUMS
-          gh release create "$GITHUB_REF_NAME" --verify-tag --generate-notes -- *.pkg.tar.zst SHA256SUMS
+          name: release
+      - run: gh release create "$GITHUB_REF_NAME" --verify-tag --notes-file notes.md --generate-notes dist/*
         env:
           GH_TOKEN: ${{ github.token }}
           GH_REPO: ${{ github.repository }}
