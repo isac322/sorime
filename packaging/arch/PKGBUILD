@@ -1,0 +1,40 @@
+# Builds the checkout that this file is in: cd packaging/arch && makepkg --syncdeps --install
+
+pkgname=sorime
+pkgver=$(sed -n 's/^version = "\(.*\)"$/\1/p' "$startdir/../../Cargo.toml")
+pkgrel=1
+pkgdesc='Live voice dictation for KDE Plasma, next to your input method'
+arch=(x86_64)
+url='https://github.com/isac322/sorime'
+license=(MIT)
+depends=(
+    gcc-libs glibc kwin
+    qt6-base qt6-declarative kirigami kirigami-addons kdeclarative qqc2-desktop-style vulkan-icd-loader
+    # Programs that Sorime starts.
+    kconfig kde-cli-tools libnotify libpulse libsecret pipewire-audio wl-clipboard
+)
+makedepends=(cargo clang cmake gettext jq shaderc spirv-headers vulkan-headers)
+# The C++ code of Rust crates does not link with the LTO of makepkg.
+options=(!debug !lto)
+
+build() {
+    cd "$startdir/../.."
+    # Not tuned to the computer that builds: AVX2, which x86 processors have since about 2013.
+    export TRANSCRIBE_CMAKE_ARGS='-DGGML_NATIVE=OFF -DGGML_SSE42=ON -DGGML_AVX=ON -DGGML_AVX2=ON -DGGML_BMI2=ON -DGGML_FMA=ON -DGGML_F16C=ON'
+    make LOCAL=vulkan
+}
+
+package() {
+    cd "$startdir/../.."
+    make install LOCAL=vulkan PREFIX=/usr DESTDIR="$pkgdir"
+    local licenses="$pkgdir/usr/share/licenses/$pkgname"
+    install -Dm644 LICENSE "$licenses/LICENSE"
+    # The programs contain these crates, and most licenses ask for a copy of their text.
+    local crate manifest
+    cargo metadata --locked --format-version 1 --filter-platform x86_64-unknown-linux-gnu |
+        jq -r '.packages[] | select(.source) | "\(.name)-\(.version) \(.manifest_path)"' |
+        while read -r crate manifest; do
+            find "${manifest%/*}" -maxdepth 1 -type f \( -iname '*licen[sc]e*' -o -iname 'copying*' -o -iname 'notice*' \) \
+                -exec install -Dm644 -t "$licenses/crates/$crate" {} +
+        done
+}

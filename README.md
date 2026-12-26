@@ -66,17 +66,29 @@ The larger models need about 3 GB of memory on the graphics card.
 
 - KDE Plasma 6 on Wayland. Other desktops are not supported.
 - An input method that KWin can start. Tested with [kime](https://github.com/Riey/kime) and fcitx5 (Hangul, Anthy). Others may work.
-- At run time: PipeWire (`pw-record`), `pactl`, `notify-send`, `wl-copy`, `kde-inhibit`, Kirigami, Kirigami Addons and KDeclarative
+- At run time: PipeWire (`pw-record`), `pactl`, `notify-send`, `wl-copy`, `kde-inhibit`, Kirigami, Kirigami Addons, KDeclarative and QQC2 Desktop Style
 - To build: Rust 1.91 or later, a C++ compiler, Qt 6 with its development files, and gettext
 - To build with local models: CMake, and the Vulkan headers with `glslc` for the graphics card
 
 On Arch Linux:
 
 ```sh
-sudo pacman -S --needed base-devel rust qt6-base qt6-declarative kirigami kirigami-addons kdeclarative kde-cli-tools pipewire libpulse libnotify wl-clipboard libsecret cmake vulkan-headers spirv-headers shaderc vulkan-icd-loader
+sudo pacman -S --needed base-devel rust qt6-base qt6-declarative kirigami kirigami-addons kdeclarative qqc2-desktop-style kde-cli-tools pipewire-audio libpulse libnotify wl-clipboard libsecret cmake vulkan-headers spirv-headers shaderc vulkan-icd-loader
 ```
 
 ## Installation
+
+### Package for Arch Linux
+
+Download the package of the newest [release](https://github.com/isac322/sorime/releases) and install it:
+
+```sh
+sudo pacman -U sorime-*-x86_64.pkg.tar.zst
+```
+
+Local models need a processor with AVX2, which most have since about 2013. For older ones build from the sources. Distributions that get the updates of Arch later, such as Manjaro, can lack a library version that the package needs. If you installed from the sources before, run `make uninstall` with the same `PREFIX` first.
+
+### From the sources
 
 ```sh
 git clone https://github.com/isac322/sorime

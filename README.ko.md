@@ -66,17 +66,29 @@ Gemini, OpenAI, 로컬 모델은 실제 음성으로 시험했습니다. 나머�
 
 - KDE Plasma 6 (Wayland). 다른 데스크톱은 지원하지 않습니다.
 - KWin이 실행할 수 있는 입력기. [kime](https://github.com/Riey/kime)와 fcitx5(한글, 일본어)로 시험했습니다. 다른 입력기도 될 수 있습니다.
-- 실행: PipeWire(`pw-record`), `pactl`, `notify-send`, `wl-copy`, `kde-inhibit`, Kirigami, Kirigami Addons, KDeclarative
+- 실행: PipeWire(`pw-record`), `pactl`, `notify-send`, `wl-copy`, `kde-inhibit`, Kirigami, Kirigami Addons, KDeclarative, QQC2 Desktop Style
 - 빌드: Rust 1.91 이상, C++ 컴파일러, Qt 6 개발 파일, gettext
 - 로컬 모델까지 빌드: CMake, 그래픽 카드를 쓰려면 Vulkan 헤더와 `glslc`
 
 Arch Linux:
 
 ```sh
-sudo pacman -S --needed base-devel rust qt6-base qt6-declarative kirigami kirigami-addons kdeclarative kde-cli-tools pipewire libpulse libnotify wl-clipboard libsecret cmake vulkan-headers spirv-headers shaderc vulkan-icd-loader
+sudo pacman -S --needed base-devel rust qt6-base qt6-declarative kirigami kirigami-addons kdeclarative qqc2-desktop-style kde-cli-tools pipewire-audio libpulse libnotify wl-clipboard libsecret cmake vulkan-headers spirv-headers shaderc vulkan-icd-loader
 ```
 
 ## 설치
+
+### Arch Linux 패키지
+
+최신 [릴리즈](https://github.com/isac322/sorime/releases)에서 패키지를 내려받아 설치합니다.
+
+```sh
+sudo pacman -U sorime-*-x86_64.pkg.tar.zst
+```
+
+로컬 모델에는 AVX2를 지원하는 프로세서가 필요합니다. 2013년 이후 제품은 대부분 지원하며, 더 오래된 프로세서에서는 소스로 설치하세요. Manjaro처럼 Arch의 업데이트를 늦게 받는 배포판에는 패키지에 필요한 라이브러리 버전이 아직 없을 수 있습니다. 전에 소스로 설치했다면 먼저 같은 `PREFIX`로 `make uninstall`을 실행하세요.
+
+### 소스로 설치
 
 ```sh
 git clone https://github.com/isac322/sorime

@@ -18,6 +18,11 @@ No test can judge these. Look at them yourself:
 - The settings window: open it, in English and in another language.
 - Recognition: speak, or play a recording at the speed of speech, in at least two languages that are not your first idea. Passing unit tests and an accepted login do not show that a service works. The README says which services were tried with speech; keep that true.
 
+## Release
+
+1. Raise `version` in `Cargo.toml`, let `cargo check` update `Cargo.lock`, and merge that.
+2. The owner pushes the tag `v` + version on `main`. `release.yml` runs all checks, builds the Arch package, installs it in a clean container (`tests/package.sh`) and publishes it. A wrong tag publishes nothing.
+
 ## Where things are
 
 | Path | Part |
@@ -29,6 +34,7 @@ No test can judge these. Look at them yourself:
 | `dictate/src/text.rs` | Words and spaces in all scripts. |
 | `local/` | `sorime-local`, recognition on this computer. |
 | `settings/` | `sorime-settings`, Kirigami. |
+| `packaging/arch/` | The package of a release. A program that Sorime starts belongs into its `depends`. |
 
 ## Contracts inside
 
