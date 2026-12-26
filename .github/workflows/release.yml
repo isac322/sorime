@@ -64,7 +64,7 @@ jobs:
           install -d dist
           chown -R build .
           cd packaging/arch
-          runuser -u build -- env PKGDEST="$GITHUB_WORKSPACE/dist" SORIME_CPU=${{ matrix.cpu }} makepkg --syncdeps --noconfirm
+          runuser -u build -- env PKGDEST="$GITHUB_WORKSPACE/dist" PKGEXT=.pkg.tar.zst SORIME_CPU=${{ matrix.cpu }} makepkg --syncdeps --noconfirm
           # pacman knows no x86_64_v3, so only the name of the file tells.
           cd ../../dist
           for file in *.pkg.tar.zst; do
