@@ -57,7 +57,7 @@ case $1 in
         ;;
     *-aarch64.pkg.*)
         emulator=qemu-aarch64
-        processors='cortex-a53:armv8.0_1 cortex-a76:armv8.2_2 a64fx:armv8.2_3 neoverse-v1:armv8.6_1 neoverse-n2:armv8.6_2'
+        processors='cortex-a53:armv8.0_1 cortex-a76:armv8.2_2 neoverse-v1:armv8.6_1 neoverse-n2:armv8.6_2 max:armv9.2_2'
         ;;
     *) fail "unknown processor: $1" ;;
 esac

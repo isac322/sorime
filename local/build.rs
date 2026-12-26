@@ -11,6 +11,8 @@ fn main() -> io::Result<()> {
     };
     println!("cargo:rustc-link-arg-bins=-Wl,-rpath,$ORIGIN/../lib/sorime");
     let collected = Path::new(env!("CARGO_MANIFEST_DIR")).join("../target/lib-sorime");
+    // Builds with other features collect here too. This script changes it, so it runs for each build.
+    println!("cargo:rerun-if-changed={}", collected.display());
     if collected.exists() {
         fs::remove_dir_all(&collected)?;
     }
