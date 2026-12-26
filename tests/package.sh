@@ -17,6 +17,8 @@ case $1 in
   *) fail "unknown processor: $1" ;;
 esac
 
+# The container already isolates pacman, and does not let it do so itself.
+sed -i 's/^\[options\]$/&\nDisableSandbox/' /etc/pacman.conf
 pacman -Syu --noconfirm >/dev/null
 pacman -U --noconfirm "$1" >/dev/null
 
@@ -51,7 +53,7 @@ output=$(timeout 15 dbus-run-session sorime-settings 2>&1) || status=$?
 [ $status = 124 ] || fail "sorime-settings ended with $status: $output"
 ! grep -E 'is not installed|is not a type|failed to load|unavailable' <<<"$output" || fail 'sorime-settings has no window'
 
-# Recognizes a second of silence. Wrong compiler options end this with an illegal instruction.
+# Before it reports R, sorime-local recognizes a second of silence. Wrong compiler options end this with an illegal instruction.
 pacman -S --noconfirm --needed qemu-user >/dev/null
 model=$HOME/tiny.gguf
 curl -sSfL --retry 3 -o "$model" https://huggingface.co/handy-computer/whisper-tiny-gguf/resolve/1bd61cda36bbd22c88fc5a33842498a6e1d30f45/whisper-tiny-Q8_0.gguf

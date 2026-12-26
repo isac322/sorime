@@ -40,6 +40,7 @@ jobs:
     # The jobs before it are skipped in a pull request, where check.yml runs by itself.
     if: ${{ !failure() && !cancelled() }}
     strategy:
+      fail-fast: false
       matrix:
         # packaging/release-notes.md tells users which one they need.
         include:
@@ -50,6 +51,9 @@ jobs:
     runs-on: ${{ matrix.runner }}
     container: ${{ matrix.image }}
     steps:
+      # The container already isolates pacman, and does not let it do so itself. Only the image of Arch
+      # Linux is prepared for that.
+      - run: sed -i 's/^\[options\]$/&\nDisableSandbox/' /etc/pacman.conf
       - run: pacman -Syu --noconfirm --needed git
       - uses: actions/checkout@v4
       - name: makepkg
@@ -77,6 +81,7 @@ jobs:
     needs: package
     if: ${{ !failure() && !cancelled() }}
     strategy:
+      fail-fast: false
       matrix:
         include:
           - { cpu: x86_64, runner: ubuntu-latest, image: "archlinux:base" }
