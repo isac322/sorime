@@ -149,6 +149,8 @@ impl Utterances {
 }
 
 fn recognize(job: &Job, input: &Receiver<Vec<u8>>) -> Result<(), Error> {
+    // Chooses the code for this processor, if there is more than one. See `every-processor`.
+    transcribe_cpp::init_backends_default()?;
     let mut recognizer = Recognizer::new(job)?;
     emit('R', "");
     let mut speech = Utterances { pauses: Pauses::new(job.silence_ms), audio: Vec::new(), scores: Vec::new() };

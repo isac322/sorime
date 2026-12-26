@@ -1,5 +1,4 @@
 # Builds the checkout that this file is in: cd packaging/arch && makepkg --syncdeps --install
-# SORIME_CPU=x86_64_v3 makes local models faster on x86 processors with AVX2.
 
 pkgname=sorime
 pkgver=$(sed -n 's/^version = "\(.*\)"$/\1/p' "$startdir/../../Cargo.toml")
@@ -20,25 +19,12 @@ options=(!debug !lto)
 
 build() {
     cd "$startdir/../.."
-    # Local models use the processor when there is no graphics card. Their library would tune itself to
-  # the computer that builds it, so the oldest processor that has to work is named here.
-  local avx
-  case ${SORIME_CPU:=$CARCH} in
-    x86_64 | aarch64) avx=OFF ;;
-    x86_64_v3) avx=ON ;;
-    *) error "Unknown SORIME_CPU: $SORIME_CPU"; return 1 ;;
-  esac
-  export TRANSCRIBE_CMAKE_ARGS='-DGGML_NATIVE=OFF'
-  if [ "$CARCH" = x86_64 ]; then
-    local feature
-    for feature in SSE42 AVX AVX2 BMI2 FMA F16C; do TRANSCRIBE_CMAKE_ARGS+=" -DGGML_$feature=$avx"; done
-  fi
-  make LOCAL=vulkan
+    make LOCAL=vulkan EVERY_PROCESSOR=1
 }
 
 package() {
     cd "$startdir/../.."
-    make install LOCAL=vulkan PREFIX=/usr DESTDIR="$pkgdir"
+    make install LOCAL=vulkan EVERY_PROCESSOR=1 PREFIX=/usr DESTDIR="$pkgdir"
     local licenses="$pkgdir/usr/share/licenses/$pkgname"
     install -Dm644 LICENSE "$licenses/LICENSE"
     # The programs contain these crates, and most licenses ask for a copy of their text.

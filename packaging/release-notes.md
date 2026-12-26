@@ -1,24 +1,23 @@
 ## Which file do I need?
 
-These are packages for Arch Linux and distributions based on it. Run this in a terminal:
+These are packages for Arch Linux and distributions based on it. This command shows the kind of your processor:
 
 ```sh
-uname -m; /lib/ld-linux-x86-64.so.2 --help | grep x86-64-v3
+uname -m
 ```
 
-| It prints | Download | Processors |
-|---|---|---|
-| `x86_64` and `x86-64-v3 (supported, searched)` | **`sorime-@VERSION@-x86_64_v3.pkg.tar.zst`** | Most from Intel since 2013 and from AMD since 2015 |
-| `x86_64` and `x86-64-v3` without `supported` | **`sorime-@VERSION@-x86_64.pkg.tar.zst`** | Older ones, and some Pentium, Celeron and Atom |
-| `aarch64` | **`sorime-@VERSION@-aarch64.pkg.tar.zst`** | 64-bit ARM, with Arch Linux ARM. An error in the second line is normal |
+| It prints | Download |
+|---|---|
+| `x86_64` (all from AMD and Intel) | **`sorime-@VERSION@-x86_64.pkg.tar.zst`** |
+| `aarch64` (64-bit ARM, with Arch Linux ARM) | **`sorime-@VERSION@-aarch64.pkg.tar.zst`** |
 
-AMD and Intel use the same files. If you are not sure, `sorime-@VERSION@-x86_64.pkg.tar.zst` works on both, but local models that run on the processor are several times slower with it. Online services, and local models on a graphics card, do not need the faster one.
+The age of the processor does not matter: Sorime chooses the fastest code for it by itself.
 
-Download `SHA256SUMS` too, and install the file you chose, for example:
+Download `SHA256SUMS` too, and install the file:
 
 ```sh
 sha256sum --check --ignore-missing SHA256SUMS
-sudo pacman -U sorime-@VERSION@-x86_64_v3.pkg.tar.zst
+sudo pacman -U "sorime-@VERSION@-$(uname -m).pkg.tar.zst"
 ```
 
 For other distributions, [build from the sources](https://github.com/isac322/sorime#from-the-sources).

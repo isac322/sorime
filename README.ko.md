@@ -80,10 +80,10 @@ sudo pacman -S --needed base-devel rust qt6-base qt6-declarative kirigami kiriga
 
 ### Arch Linux 패키지
 
-최신 x86 프로세서(AMD, Intel)용, 오래된 x86 프로세서용, 64비트 ARM용 패키지가 있습니다. 최신 [릴리즈](https://github.com/isac322/sorime/releases/latest)의 설명에 있는 명령을 실행하면 어떤 파일이 필요한지 알 수 있습니다. 내려받아 설치합니다.
+AMD와 Intel용(`x86_64`), 64비트 ARM용(`aarch64`) 패키지가 있습니다. 어떤 것이 필요한지는 `uname -m`으로 알 수 있습니다. 최신 [릴리즈](https://github.com/isac322/sorime/releases/latest)에서 내려받아 설치합니다.
 
 ```sh
-sudo pacman -U sorime-*.pkg.tar.zst
+sudo pacman -U sorime-*-"$(uname -m)".pkg.tar.zst
 ```
 
 Manjaro처럼 Arch의 업데이트를 늦게 받는 배포판에는 패키지에 필요한 라이브러리 버전이 아직 없을 수 있습니다. 전에 소스로 설치했다면 먼저 같은 `PREFIX`로 `make uninstall`을 실행하세요.

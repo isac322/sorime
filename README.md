@@ -80,10 +80,10 @@ sudo pacman -S --needed base-devel rust qt6-base qt6-declarative kirigami kiriga
 
 ### Package for Arch Linux
 
-There are packages for current and for older x86 processors (AMD and Intel) and for 64-bit ARM. The notes of the newest [release](https://github.com/isac322/sorime/releases/latest) have a command that shows which one you need. Download it and install it:
+There is a package for AMD and Intel (`x86_64`) and one for 64-bit ARM (`aarch64`). `uname -m` shows which one you need. Download it from the newest [release](https://github.com/isac322/sorime/releases/latest) and install it:
 
 ```sh
-sudo pacman -U sorime-*.pkg.tar.zst
+sudo pacman -U sorime-*-"$(uname -m)".pkg.tar.zst
 ```
 
 Distributions that get the updates of Arch later, such as Manjaro, can lack a library version that the package needs. If you installed from the sources before, run `make uninstall` with the same `PREFIX` first.
