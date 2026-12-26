@@ -22,7 +22,7 @@ KDE Plasma Wayland용 실시간 음성 받아쓰기입니다. 말하는 동안 �
 | ElevenLabs | `scribe_v3_live`, `scribe_v2_realtime` | 자주 쓰는 단어, 주변 말소리, 군말 |
 | Soniox | `stt-rt-v6`, `stt-rt-v5` | 자주 쓰는 단어, 내용 설명, 고른 언어만 쓰기 |
 | Mistral | `voxtral-mini-transcribe-realtime-3-1`, `-3` | 자주 쓰는 단어, 지연 시간 |
-| 이 컴퓨터 | `cohere-transcribe-2.0`(2.4GB), `whisper-large-v3-turbo`(0.9GB), `qwen3-asr-1.7b`(2.2GB), `cohere-transcribe-2.0-nano`(0.5GB) | 그래픽 카드나 프로세서. Cohere: 군말. Qwen: 자주 쓰는 단어, 내용 설명 |
+| 이 컴퓨터 | `qwen3-asr-1.7b`(2.2GB), `cohere-transcribe-2.0`(2.4GB), `cohere-transcribe-2.0-nano`(0.5GB), `whisper-large-v3-turbo`(0.9GB) | 그래픽 카드나 프로세서. Cohere: 군말. Qwen: 자주 쓰는 단어, 내용 설명 |
 
 프록시나 호환 서버를 쓰려면 base URL을 바꾸면 됩니다. 목록에 없는 모델 이름이나 [transcribe.cpp](https://github.com/handy-computer/transcribe.cpp)용 GGUF 파일 경로도 넣을 수 있습니다.
 
@@ -34,31 +34,12 @@ Gemini, OpenAI, 로컬 모델은 실제 음성으로 시험했습니다. 나머�
 
 | 이 컴퓨터 | 언어 | |
 |---|---|---|
-| `cohere-transcribe-2.0` | 14개: 그리스어, 네덜란드어, 독일어, 베트남어, 스페인어, 아랍어, 영어, 이탈리아어, 일본어, 중국어, 포르투갈어, 폴란드어, 프랑스어, 한국어 | 고른 언어를 모두 알면 기본 모델 |
-| `whisper-large-v3-turbo` | 약 100개 | 그 밖의 언어가 있으면 기본 모델 |
-| `qwen3-asr-1.7b` | 30개 | 문장 단위로만 언어를 바꾸는 사람에게 |
-| `cohere-transcribe-2.0-nano` | `cohere-transcribe-2.0`과 같음 | 그래픽 카드가 없을 때 |
+| `qwen3-asr-1.7b` | 30개 | 기본 모델 |
+| `cohere-transcribe-2.0` | 14개: 그리스어, 네덜란드어, 독일어, 베트남어, 스페인어, 아랍어, 영어, 이탈리아어, 일본어, 중국어, 포르투갈어, 폴란드어, 프랑스어, 한국어 | 한국어와 영어를 섞은 시험에서 기본 모델보다 정확했음 |
+| `cohere-transcribe-2.0-nano` | 위와 같음 | 그래픽 카드가 없을 때 |
+| `whisper-large-v3-turbo` | 약 100개 | 다른 모델이 모르는 언어 |
 
-모델을 직접 고르거나 내려받기 전까지는 고른 언어에 맞춰 기본 모델이 바뀝니다.
-
-### 언어를 섞어 말할 때의 정확도
-
-두 언어를 섞어 말한 사람 목소리 녹음 150개에서 틀린 글자의 비율입니다. 대부분 한 문장 안에서 언어가 바뀝니다. 낮을수록 좋습니다. 모든 모델에 같은 녹음을 실제 말하는 속도로 Sorime를 거쳐 넣었습니다.
-
-| 녹음 | 개수 | `gemini-transcribe-live-1` | `cohere-transcribe-2.0` | `whisper-large-v3-turbo` | `qwen3-asr-1.7b` |
-|---|---|---|---|---|---|
-| 한국어와 영어 ([HiKE](https://huggingface.co/datasets/thetaone-ai/HiKE)) | 60 | 7.9% | 11.8% | 17.5% | 16.9% |
-| 한국어와 일본어 ([thetaone-ai](https://huggingface.co/datasets/thetaone-ai/Korean-Japanese-Code-Switching-Speech)) | 20 | 24.2% | 30.5% | 44.5% | 42.4% |
-| 14개 언어와 각각 영어 ([CS-FLEURS](https://huggingface.co/datasets/byan/cs-fleurs), 낭독) | 70 | 9.2% | 23.4% | 18.3% | 28.2% |
-| 전체 | 150 | 9.5% | 20.4% | 19.2% | 25.6% |
-| Cohere가 아는 언어만 | 125 | 7.0% | 10.5% | 16.5% | 18.5% |
-| Cohere가 모르는 언어 포함 | 25 | 17.9% | 53.3% | 28.4% | 49.4% |
-
-- 영어 단어를 상대 언어의 글자로 적은 것도 틀린 것으로 셌습니다. HiKE에 표시된 외래어만 예외입니다. 그래서 힌디어, 텔루구어, 일본어처럼 글자가 다른 언어는 수치가 실제보다 높습니다.
-- CS-FLEURS는 언어마다 녹음이 5개뿐이라 언어별로 비교하기에는 부족합니다.
-- 모든 모델이 가끔 한 언어의 말을 다른 언어로 번역하거나 소리 나는 대로 적습니다.
-- 문장 단위로만 언어를 바꿀 때는 `qwen3-asr-1.7b`가 더 정확했습니다. 12개 언어의 녹음 18개에서 2.3%였고 `whisper-large-v3-turbo`는 4.3%였습니다.
-- 다른 서비스는 재지 않았습니다.
+두세 언어의 문장이 이어지는 녹음 18개로 시험했을 때 틀린 글자는 `qwen3-asr-1.7b`가 2.3%, `whisper-large-v3-turbo`가 4.3%였습니다. 조합은 9가지, 언어는 12개였습니다. 한 문장 안에서 언어를 바꾸는 경우는 이 시험에 없었습니다.
 
 큰 모델은 그래픽 카드 메모리가 3GB쯤 필요합니다.
 

@@ -7,7 +7,7 @@ use crate::{
 };
 use serde::{Deserialize, Serialize};
 use std::{
-    collections::BTreeMap,
+    collections::{BTreeMap, HashSet},
     env, fs, io,
     os::unix::fs::OpenOptionsExt,
     path::{Path, PathBuf},
@@ -27,7 +27,7 @@ pub struct Replacement {
 #[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
 #[serde(default)]
 pub struct ProviderConfig {
-    /// Empty: `Provider::default_model`. For local models also a path to a GGUF file.
+    /// Empty: the first model of the catalog. For local models also a path to a GGUF file.
     pub model: String,
     /// Empty: the server of the provider.
     pub base_url: String,
@@ -154,7 +154,7 @@ impl Config {
             "" => default.to_owned(),
             value => value.to_owned(),
         };
-        let model = or_default(own.model, provider.default_model(&self.languages));
+        let model = or_default(own.model, provider.models[0]);
         let mut settings = toml::Table::new();
         for s in provider.settings(&model) {
             match (own.settings.get(s.key), &s.kind) {
@@ -241,7 +241,7 @@ impl Session {
 
     /// The model recognizes everything that the user speaks.
     pub fn knows_all_languages(&self) -> bool {
-        let count = languages::count(&self.languages);
+        let count = self.languages.iter().map(|l| languages::base(l)).collect::<HashSet<_>>().len();
         self.base_languages().len() == count
     }
 
@@ -304,16 +304,6 @@ mod tests {
         config.provider = catalog::LOCAL.into();
         config.providers.entry(catalog::LOCAL.into()).or_default().model = catalog::COHERE.into();
         assert!(config.session().unwrap().words.is_empty());
-    }
-
-    #[test]
-    fn inv06_a_chosen_model_stays_when_the_languages_change() {
-        let mut config = Config { provider: catalog::LOCAL.into(), ..Config::default() };
-        let before = config.session().unwrap().model;
-        config.languages = vec!["hi-IN".into()];
-        assert_ne!(config.session().unwrap().model, before, "nothing was chosen");
-        config.providers.entry(catalog::LOCAL.into()).or_default().model = before.clone();
-        assert_eq!(config.session().unwrap().model, before);
     }
 
     #[test]

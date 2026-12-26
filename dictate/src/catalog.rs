@@ -1,8 +1,6 @@
 //! What each provider and model can do. The settings window is built from this, and only settings
 //! that the chosen model knows are sent to a server.
 
-use crate::languages;
-
 /// Marks text for translation. `i18n::tr` translates it when it is shown.
 const fn n(text: &'static str) -> &'static str {
     text
@@ -59,7 +57,7 @@ pub struct Provider {
     pub base_url: &'static str,
     /// Page where a user gets a key.
     pub key_page: &'static str,
-    /// See `default_model`.
+    /// The first one is the default.
     pub models: &'static [&'static str],
     pub languages: Languages,
     settings: &'static [Setting],
@@ -78,14 +76,6 @@ impl Provider {
     pub fn settings(&self, model: &str) -> impl Iterator<Item = &'static Setting> {
         let known = self.knows(model);
         self.settings.iter().filter(move |s| !known || s.models.is_empty() || s.models.contains(&model))
-    }
-
-    /// The model for a user who chose none. On this computer it depends on his languages: measured
-    /// with several languages within a sentence, Cohere is the best for those that it knows, and
-    /// Whisper for all others.
-    pub fn default_model(&self, languages: &[String]) -> &'static str {
-        let count = languages::count(languages);
-        if self.is_local() && !languages.iter().all(|l| languages::supports(COHERE, l, count)) { WHISPER } else { self.models[0] }
     }
 
     /// Whether the settings and languages of a model are known.
@@ -358,7 +348,7 @@ pub static PROVIDERS: &[Provider] = &[
         name: n("This computer"),
         base_url: "",
         key_page: "",
-        models: &[COHERE, WHISPER, QWEN, COHERE_NANO],
+        models: &[QWEN, COHERE, COHERE_NANO, WHISPER],
         languages: Languages::One,
         words: 100,
         wordless: &[COHERE, COHERE_NANO],
@@ -412,9 +402,7 @@ mod tests {
 
     #[test]
     fn inv01_the_default_model_is_live() {
-        for languages in [vec![], vec!["tlh".to_owned()]] {
-            assert!(PROVIDERS.iter().all(|p| p.is_live(p.default_model(&languages))));
-        }
+        assert!(PROVIDERS.iter().all(|p| p.is_live(p.models[0])));
     }
 
     #[test]
