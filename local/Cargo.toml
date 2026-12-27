@@ -12,6 +12,8 @@ publish.workspace = true
 vulkan = ["transcribe-cpp/vulkan"]
 cuda = ["transcribe-cpp/cuda"]
 rocm = ["transcribe-cpp/rocm"]
+# Code for many processors, of which the best is chosen at the start. Without it, only for the one that builds.
+every-processor = ["transcribe-cpp/dynamic-backends"]
 
 [dependencies]
 serde_json = "1"

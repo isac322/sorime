@@ -1,24 +1,30 @@
 PREFIX ?= /usr/local
 BINDIR = $(PREFIX)/bin
+LIBDIR = $(PREFIX)/lib/sorime
 APPDIR = $(PREFIX)/share/applications
 LOCALEDIR = $(PREFIX)/share/locale
 
 # Local models compute with: vulkan, cuda, rocm, cpu. none: without local models.
 LOCAL ?= vulkan
+# Set for a package: local models run on every processor and use what it can, not only on the one that builds.
+EVERY_PROCESSOR ?=
 
 APPS = sorime sorime-proxy sorime-settings
 BINS = $(APPS) $(if $(filter none,$(LOCAL)),,sorime-local)
 LANGUAGES = $(basename $(notdir $(wildcard po/*.po)))
+comma = ,
 XGETTEXT = xgettext --from-code=UTF-8 --keyword --keyword=tr --keyword=n --keyword=trf --package-name=sorime --no-location
 
 build:
 	cargo build --release --locked
 ifneq ($(LOCAL),none)
-	cargo build --release --locked -p sorime-local $(if $(filter cpu,$(LOCAL)),,--features $(LOCAL))
+	$(if $(EVERY_PROCESSOR),TRANSCRIBE_CMAKE_ARGS="-DGGML_CPU_ALL_VARIANTS=ON $$TRANSCRIBE_CMAKE_ARGS") \
+		cargo build --release --locked -p sorime-local --features "$(filter-out cpu,$(LOCAL)) $(if $(EVERY_PROCESSOR),every-processor)"
 endif
 
 install:
 	for b in $(BINS); do install -Dm755 target/release/$$b "$(DESTDIR)$(BINDIR)/$$b" || exit 1; done
+	$(if $(EVERY_PROCESSOR),install -d "$(DESTDIR)$(LIBDIR)" && cp -df --preserve=mode$(comma)links target/lib-sorime/* "$(DESTDIR)$(LIBDIR)")
 	install -d "$(DESTDIR)$(APPDIR)"
 	for b in $(APPS); do sed 's|@BINDIR@|$(BINDIR)|' data/$$b.desktop.in > "$(DESTDIR)$(APPDIR)/$$b.desktop" || exit 1; done
 	for l in $(LANGUAGES); do \
@@ -27,6 +33,7 @@ install:
 
 uninstall:
 	for b in $(APPS) sorime-local; do rm -f "$(DESTDIR)$(BINDIR)/$$b" "$(DESTDIR)$(APPDIR)/$$b.desktop"; done
+	rm -rf "$(DESTDIR)$(LIBDIR)"
 	for l in $(LANGUAGES); do rm -f "$(DESTDIR)$(LOCALEDIR)/$$l/LC_MESSAGES/sorime.mo"; done
 
 # The template of all messages. The sources of all programs count.

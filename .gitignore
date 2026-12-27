@@ -1,2 +1,6 @@
 target/
+/dist/
+/packaging/arch/pkg/
+/packaging/arch/src/
+*.pkg.tar.zst
 .qmlls.ini

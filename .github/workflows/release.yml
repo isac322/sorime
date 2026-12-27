@@ -1,0 +1,133 @@
+name: Release
+
+# A tag such as v1.2.3 publishes a release. Pull requests only try whether the package can be built.
+on:
+  push:
+    tags: ["v*"]
+  pull_request:
+    paths:
+      - .github/workflows/release.yml
+      - packaging/**
+      - tests/package.sh
+      - Makefile
+      - data/**
+      - local/**
+      - Cargo.lock
+      - "**/Cargo.toml"
+
+permissions:
+  contents: read
+
+jobs:
+  tag:
+    if: github.event_name == 'push'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - name: The tag has the version of Cargo.toml and is on main
+        run: |
+          version=$(sed -n 's/^version = "\(.*\)"$/\1/p' Cargo.toml)
+          [ "$GITHUB_REF_NAME" = "v$version" ] || { echo "::error::The tag is $GITHUB_REF_NAME, but Cargo.toml has $version."; exit 1; }
+          git merge-base --is-ancestor "$GITHUB_SHA" origin/main || { echo "::error::The tag is not on main."; exit 1; }
+
+  invariants:
+    needs: tag
+    uses: ./.github/workflows/check.yml
+
+  package:
+    needs: invariants
+    # The jobs before it are skipped in a pull request, where check.yml runs by itself.
+    if: ${{ !failure() && !cancelled() }}
+    strategy:
+      fail-fast: false
+      matrix:
+        # packaging/release-notes.md tells users which one they need.
+        include:
+          - { cpu: x86_64, runner: ubuntu-latest, image: "archlinux:base-devel" }
+          # Arch Linux has no image for ARM.
+          - { cpu: aarch64, runner: ubuntu-24.04-arm, image: "menci/archlinuxarm:base-devel" }
+    runs-on: ${{ matrix.runner }}
+    container: ${{ matrix.image }}
+    steps:
+      # The container already isolates pacman, and does not let it do so itself. Only the image of Arch
+      # Linux is prepared for that.
+      - run: sed -i 's/^\[options\]$/&\nDisableSandbox/' /etc/pacman.conf
+      - run: pacman -Syu --noconfirm --needed git
+      - uses: actions/checkout@v4
+      - name: makepkg
+        run: |
+          # makepkg refuses to run as root.
+          useradd --create-home build
+          echo 'build ALL=(ALL) NOPASSWD: ALL' > /etc/sudoers.d/build
+          install -d dist
+          chown -R build .
+          cd packaging/arch
+          runuser -u build -- env PKGDEST="$GITHUB_WORKSPACE/dist" PKGEXT=.pkg.tar.zst makepkg --syncdeps --noconfirm
+      - uses: actions/upload-artifact@v4
+        with:
+          name: package-${{ matrix.cpu }}
+          path: dist/*.pkg.tar.zst
+          if-no-files-found: error
+
+  install:
+    needs: package
+    if: ${{ !failure() && !cancelled() }}
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { cpu: x86_64, runner: ubuntu-latest, image: "archlinux:base" }
+          - { cpu: aarch64, runner: ubuntu-24.04-arm, image: "menci/archlinuxarm:base" }
+    runs-on: ${{ matrix.runner }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with:
+          name: package-${{ matrix.cpu }}
+          path: dist
+      - run: docker run --rm --volume "$PWD:/src:ro" ${{ matrix.image }} sh -c '/src/tests/package.sh /src/dist/*.pkg.tar.zst'
+
+  # Also in a pull request: its summary shows the notes.
+  notes:
+    needs: install
+    if: ${{ !failure() && !cancelled() }}
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with:
+          pattern: package-*
+          path: dist
+          merge-multiple: true
+      - run: |
+          version=$(basename dist/*-x86_64.pkg.tar.zst -x86_64.pkg.tar.zst)
+          sed "s/@VERSION@/${version#sorime-}/g" packaging/release-notes.md > notes.md
+          cat notes.md >> "$GITHUB_STEP_SUMMARY"
+          cd dist
+          # The notes name exactly the files of the release.
+          diff <(grep -o 'sorime-[^ `*]*\.zst' ../notes.md | sort -u) <(printf '%s\n' *.zst | sort)
+          sha256sum -- *.pkg.tar.zst | tee SHA256SUMS
+      - uses: actions/upload-artifact@v4
+        with:
+          name: release
+          path: |
+            notes.md
+            dist
+          if-no-files-found: error
+
+  publish:
+    needs: notes
+    if: ${{ github.event_name == 'push' && !failure() && !cancelled() }}
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: release
+      - run: gh release create "$GITHUB_REF_NAME" --verify-tag --notes-file notes.md --generate-notes dist/*
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
