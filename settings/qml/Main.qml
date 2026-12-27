@@ -11,22 +11,37 @@ Kirigami.ApplicationWindow {
     minimumWidth: Kirigami.Units.gridUnit * 20
     minimumHeight: Kirigami.Units.gridUnit * 20
 
-    property string currentPage: "GeneralPage"
+    property string currentPage: ""
 
     function open(page) {
-        if (currentPage !== page) {
+        if (currentPage !== page || pageStack.depth > 1) {
             currentPage = page;
-            pageStack.replace(Qt.resolvedUrl(page + ".qml"));
+            pageStack.clear();
+            pageStack.push(Qt.resolvedUrl(page + ".qml"));
         }
     }
 
-    pageStack.initialPage: Qt.resolvedUrl("GeneralPage.qml")
+    // The two modes side by side, over the current page.
+    function compare() {
+        pageStack.push(Qt.resolvedUrl("WelcomePage.qml")).done.connect(() => pageStack.pop());
+    }
+
+    // One page at a time, also in a wide window.
+    pageStack.columnView.columnResizeMode: Kirigami.ColumnView.SingleColumn
     pageStack.globalToolBar.style: Kirigami.ApplicationHeaderStyle.ToolBar
 
     globalDrawer: Kirigami.GlobalDrawer {
         modal: !root.wideScreen
+        drawerOpen: root.wideScreen && root.currentPage !== ""
+        handleVisible: modal && root.currentPage !== ""
         width: Kirigami.Units.gridUnit * 11
         actions: [
+            Kirigami.Action {
+                text: Backend.tr("Dictation")
+                icon.name: "go-home"
+                checked: root.currentPage === "HomePage"
+                onTriggered: root.open("HomePage")
+            },
             Kirigami.Action {
                 text: Backend.tr("General")
                 icon.name: "configure"
@@ -48,9 +63,22 @@ Kirigami.ApplicationWindow {
         ]
     }
 
-    onActiveChanged: if (active) Backend.reload()
+    onActiveChanged: {
+        if (active) {
+            Backend.reload();
+            Voice.reload();
+        }
+    }
     // Text fields are saved when they lose the focus.
     onClosing: contentItem.forceActiveFocus()
 
-    Component.onCompleted: Backend.reload()
+    Component.onCompleted: {
+        Backend.reload();
+        Voice.reload();
+        if (Voice.mode === "") {
+            pageStack.push(Qt.resolvedUrl("WelcomePage.qml")).done.connect(() => open("HomePage"));
+        } else {
+            open("HomePage");
+        }
+    }
 }

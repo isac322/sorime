@@ -1,8 +1,8 @@
 [workspace]
 resolver = "3"
-members = ["proxy", "dictate", "local", "settings"]
+members = ["proxy", "dictate", "local", "settings", "wake", "train"]
 # Local models need a C++ compiler and CMake.
-default-members = ["proxy", "dictate", "settings"]
+default-members = ["proxy", "dictate", "settings", "wake"]
 
 [workspace.package]
 version = "0.3.0"

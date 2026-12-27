@@ -10,7 +10,9 @@ LOCAL ?= vulkan
 EVERY_PROCESSOR ?=
 
 APPS = sorime sorime-proxy sorime-settings
-BINS = $(APPS) $(if $(filter none,$(LOCAL)),,sorime-local)
+# The training of wake words needs a graphics card with Vulkan.
+TRAIN = $(if $(filter vulkan,$(LOCAL)),sorime-train)
+BINS = $(APPS) sorime-wake $(if $(filter none,$(LOCAL)),,sorime-local) $(TRAIN)
 LANGUAGES = $(basename $(notdir $(wildcard po/*.po)))
 comma = ,
 XGETTEXT = xgettext --from-code=UTF-8 --keyword --keyword=tr --keyword=n --keyword=trf --package-name=sorime --no-location
@@ -20,6 +22,9 @@ build:
 ifneq ($(LOCAL),none)
 	$(if $(EVERY_PROCESSOR),TRANSCRIBE_CMAKE_ARGS="-DGGML_CPU_ALL_VARIANTS=ON $$TRANSCRIBE_CMAKE_ARGS") \
 		cargo build --release --locked -p sorime-local --features "$(filter-out cpu,$(LOCAL)) $(if $(EVERY_PROCESSOR),every-processor)"
+ifneq ($(TRAIN),)
+	cargo build --release --locked -p sorime-train
+endif
 endif
 
 install:
@@ -32,7 +37,7 @@ install:
 		msgfmt --check-format -o "$(DESTDIR)$(LOCALEDIR)/$$l/LC_MESSAGES/sorime.mo" po/$$l.po || exit 1; done
 
 uninstall:
-	for b in $(APPS) sorime-local; do rm -f "$(DESTDIR)$(BINDIR)/$$b" "$(DESTDIR)$(APPDIR)/$$b.desktop"; done
+	for b in $(APPS) sorime-local sorime-wake sorime-train; do rm -f "$(DESTDIR)$(BINDIR)/$$b" "$(DESTDIR)$(APPDIR)/$$b.desktop"; done
 	rm -rf "$(DESTDIR)$(LIBDIR)"
 	for l in $(LANGUAGES); do rm -f "$(DESTDIR)$(LOCALEDIR)/$$l/LC_MESSAGES/sorime.mo"; done
 
@@ -60,18 +65,20 @@ dist:
 # The template of all messages. The sources of all programs count.
 POT = po/sorime.pot
 pot:
-	$(XGETTEXT) -L Rust -o $(POT) $(sort $(shell find dictate/src local/src proxy/src settings/src -name '*.rs'))
+	$(XGETTEXT) -L Rust -o $(POT) $(sort $(shell find dictate/src local/src proxy/src settings/src train/src wake/src -name '*.rs'))
 	$(XGETTEXT) -L JavaScript -j -o $(POT) $(sort $(wildcard settings/qml/*.qml))
 
 # Brings the template and all translations up to date with the sources.
 po: pot
 	for l in $(LANGUAGES); do msgmerge -q --update --backup=none --no-fuzzy-matching po/$$l.po $(POT) || exit 1; done
 
+SKIP = $(if $(filter none,$(LOCAL)),--exclude sorime-local) $(if $(TRAIN),,--exclude sorime-train)
+
 # The invariants, see INVARIANTS.md.
 check:
 	tests/check.sh
-	cargo clippy --release --locked --workspace $(if $(filter none,$(LOCAL)),--exclude sorime-local) --all-targets -- -D warnings
-	cargo test --release --locked --workspace $(if $(filter none,$(LOCAL)),--exclude sorime-local)
+	cargo clippy --release --locked --workspace $(SKIP) --all-targets -- -D warnings
+	cargo test --release --locked --workspace $(SKIP)
 
 e2e:
 	tests/e2e/run.sh

@@ -8,7 +8,7 @@ msgid ""
 msgstr ""
 "Project-Id-Version: sorime\n"
 "Report-Msgid-Bugs-To: \n"
-"POT-Creation-Date: 2026-12-25 16:39+0900\n"
+"POT-Creation-Date: 2026-12-27 22:16+0900\n"
 "PO-Revision-Date: YEAR-MO-DA HO:MI+ZONE\n"
 "Last-Translator: FULL NAME <EMAIL@ADDRESS>\n"
 "Language-Team: LANGUAGE <LL@li.org>\n"
@@ -331,6 +331,101 @@ msgstr ""
 msgid "Could not start it: {}"
 msgstr ""
 
+msgid ""
+"That was too loud and is distorted. Speak a little further from the "
+"microphone."
+msgstr ""
+
+msgid "Nothing was heard. Check the microphone and try again."
+msgstr ""
+
+msgid "Sorime was built without the training of wake words."
+msgstr ""
+
+msgid "The training stopped unexpectedly. Start it again to continue."
+msgstr ""
+
+msgid ""
+"Training needs a graphics card with Vulkan, and none was found. Check that "
+"its Vulkan driver is installed."
+msgstr ""
+
+msgid "There are too few recordings of the word. Record it more often."
+msgstr ""
+
+msgid ""
+"The graphics card has too little free memory. Close other programs that use "
+"it, and start the training again to continue."
+msgstr ""
+
+msgid "No wake word can be trained in this language."
+msgstr ""
+
+msgid "Another wake word is being trained. Wait until it is finished."
+msgstr ""
+
+msgid "Wake word"
+msgstr ""
+
+msgid "The training is finished."
+msgstr ""
+
+msgid "The training failed. Open Sorime Settings to see why."
+msgstr ""
+
+msgid ""
+"The trained model does not find the word. Start the training again, or "
+"choose another word."
+msgstr ""
+
+msgid ""
+"The desktop has no system tray that shows when Sorime listens. So it does "
+"not listen."
+msgstr ""
+
+msgid ""
+"The microphone is not available. Sorime listens again as soon as it is back."
+msgstr ""
+
+msgid "No wake word is chosen. Choose one in Sorime Settings."
+msgstr ""
+
+#, rust-format
+msgid "Could not read the wake word: {}"
+msgstr ""
+
+#, rust-format
+msgid "Could not load the wake word: {}"
+msgstr ""
+
+msgid "The wake word is not trained yet. Train it in Sorime Settings."
+msgstr ""
+
+#, rust-format
+msgid "Could not start the dictation: {}"
+msgstr ""
+
+msgid "Listening for the wake word. Click to pause."
+msgstr ""
+
+msgid "Dictating"
+msgstr ""
+
+msgid "Paused. The microphone is off. Click to listen again."
+msgstr ""
+
+msgid "Listen again"
+msgstr ""
+
+msgid "Pause"
+msgstr ""
+
+msgid "Settings…"
+msgstr ""
+
+msgid "Quit"
+msgstr ""
+
 msgid "Dictionary"
 msgstr ""
 
@@ -403,15 +498,6 @@ msgstr ""
 msgid "%1 (not installed)"
 msgstr ""
 
-msgid "Shortcut"
-msgstr ""
-
-msgid "Start / stop dictation"
-msgstr ""
-
-msgid "Applications no longer receive this key."
-msgstr ""
-
 msgid "Behavior"
 msgstr ""
 
@@ -431,6 +517,109 @@ msgid "Keep the screen unlocked while dictating"
 msgstr ""
 
 msgid "Changes are saved at once and apply to the next dictation."
+msgstr ""
+
+msgid "Key"
+msgstr ""
+
+msgid "Compare the two"
+msgstr ""
+
+msgid "Writing what you say"
+msgstr ""
+
+msgid "Choose a shortcut"
+msgstr ""
+
+msgid "Press %1 and speak"
+msgstr ""
+
+msgid "Choose your word"
+msgstr ""
+
+msgid "Say “%1” and go on speaking"
+msgstr ""
+
+msgid "Paused"
+msgstr ""
+
+msgid "No microphone"
+msgstr ""
+
+msgid "Not listening"
+msgstr ""
+
+msgid "Your voice stays on this computer."
+msgstr ""
+
+msgid "Your voice is sent to %1 until you pause."
+msgstr ""
+
+msgid ""
+"The microphone is on, and only this computer listens. Nothing is stored or "
+"sent before the word."
+msgstr ""
+
+msgid "The microphone is off."
+msgstr ""
+
+msgid "Create a wake word"
+msgstr ""
+
+msgid "Start listening"
+msgstr ""
+
+msgid "Still to do"
+msgstr ""
+
+msgid "Connect dictation to KWin"
+msgstr ""
+
+msgid "So that text can be entered. Your input method keeps working."
+msgstr ""
+
+msgid "Set up speech recognition"
+msgstr ""
+
+msgid "An online service, or a model on this computer."
+msgstr ""
+
+msgid "Your wake words"
+msgstr ""
+
+msgid "Start and end"
+msgstr ""
+
+msgid "Shortcut"
+msgstr ""
+
+msgid "Start / stop dictation"
+msgstr ""
+
+msgid "Applications no longer receive this key."
+msgstr ""
+
+msgid "Stop after this many seconds of silence"
+msgstr ""
+
+msgid "Try it"
+msgstr ""
+
+msgid "Dictate here"
+msgstr ""
+
+msgid "Click here, say “%1”, and go on speaking."
+msgstr ""
+
+msgid "Press the button below and speak."
+msgstr ""
+
+msgid "Remove “%1”?"
+msgstr ""
+
+msgid ""
+"The trained model and your recordings of it are deleted. This cannot be "
+"undone."
 msgstr ""
 
 msgid "Remove"
@@ -526,9 +715,6 @@ msgstr ""
 msgid "Checks that the server accepts these settings."
 msgstr ""
 
-msgid "Your voice stays on this computer."
-msgstr ""
-
 msgid ""
 "While you dictate, your voice, your words and the context are sent to %1."
 msgstr ""
@@ -543,15 +729,6 @@ msgstr ""
 msgid ""
 "All settings of the service are shown, because it is not known which of them "
 "this model supports."
-msgstr ""
-
-msgid "Try it"
-msgstr ""
-
-msgid "Dictate here"
-msgstr ""
-
-msgid "Press the button below and speak."
 msgstr ""
 
 msgid "Languages you speak"
@@ -591,4 +768,212 @@ msgid "System default"
 msgstr ""
 
 msgid "%1 (not connected)"
+msgstr ""
+
+msgid "How do you want to start?"
+msgstr ""
+
+msgid "Speak, and it is written"
+msgstr ""
+
+msgid "Choose how a dictation starts. You can change this at any time."
+msgstr ""
+
+msgid "With a key"
+msgstr ""
+
+msgid "Press a shortcut, speak, and press it again."
+msgstr ""
+
+msgid "The microphone is on only while you dictate"
+msgstr ""
+
+msgid "Ready at once, with nothing to train"
+msgstr ""
+
+msgid "Nothing starts by accident"
+msgstr ""
+
+msgid "You need a hand on the keyboard"
+msgstr ""
+
+msgid "With your own word"
+msgstr ""
+
+msgid ""
+"Say a word that you choose, and go on speaking. A pause ends it. The "
+"shortcut works too."
+msgstr ""
+
+msgid "The microphone is always on"
+msgstr ""
+
+msgid ""
+"Only this computer listens for the word. Until it is heard, nothing is "
+"stored or sent"
+msgstr ""
+
+msgid "Your hands stay free, and you can pause it at any time"
+msgstr ""
+
+msgid ""
+"You read about 60 lines, and your graphics card trains the word for up to "
+"half an hour"
+msgstr ""
+
+msgid "A similar word can start it by mistake"
+msgstr ""
+
+msgid "Listen for my word"
+msgstr ""
+
+msgid "Use a key"
+msgstr ""
+
+msgid "Training: %1 %"
+msgstr ""
+
+msgid "Not trained yet. Recordings: %1"
+msgstr ""
+
+msgid "Found in %1 of %2 tests with your voice"
+msgstr ""
+
+msgid "Improve or try"
+msgstr ""
+
+msgid "Continue"
+msgstr ""
+
+msgid "Word"
+msgstr ""
+
+msgid "Voice"
+msgstr ""
+
+msgid "Training"
+msgstr ""
+
+msgid "Try"
+msgstr ""
+
+msgid "New wake word"
+msgstr ""
+
+msgid "What do you want to say?"
+msgstr ""
+
+msgid "Language of the word"
+msgstr ""
+
+msgid ""
+"Good words have three or more syllables and do not occur in everyday talk. "
+"Write it the way it is spoken."
+msgstr ""
+
+msgid ""
+"In this language Sorime cannot take a second look at similar words, so they "
+"start it more often."
+msgstr ""
+
+msgid "Part 1 of 2: with your word"
+msgstr ""
+
+msgid "Part 2 of 2: without your word"
+msgstr ""
+
+msgid "That is enough. Thank you!"
+msgstr ""
+
+msgid "Read it aloud in your usual voice. It goes on by itself."
+msgstr ""
+
+msgid "Vary the distance and the loudness a little, as in real use."
+msgstr ""
+
+msgid ""
+"Sorime learns from these what must not start a dictation. Some of the words "
+"do not exist: read them as they are written."
+msgstr ""
+
+msgid "%1 of %2"
+msgstr ""
+
+msgid "Repeat the last one"
+msgstr ""
+
+msgid "Start recording"
+msgstr ""
+
+msgid "Skip"
+msgstr ""
+
+msgid ""
+"The recordings stay on this computer. The word is learned from your voice "
+"alone, so other people rarely start it."
+msgstr ""
+
+msgid "Ready to train"
+msgstr ""
+
+msgid "Downloading what the training needs"
+msgstr ""
+
+msgid "Learning your word"
+msgstr ""
+
+msgid "Testing what was learned"
+msgstr ""
+
+msgid "Starting..."
+msgstr ""
+
+msgid "Voices and models are downloaded once first (%1)."
+msgstr ""
+
+msgid ""
+"Everything is computed on your graphics card, and your recordings are not "
+"uploaded."
+msgstr ""
+
+msgid "This step takes about %1 more minutes."
+msgstr ""
+
+msgid "You can close this window. Sorime tells you when it is done."
+msgstr ""
+
+msgid "More recordings"
+msgstr ""
+
+msgid "Continue the training"
+msgstr ""
+
+msgid "Start the training"
+msgstr ""
+
+msgid "Another word is being trained. This one can start after it."
+msgstr ""
+
+msgid "Say “%1” a few times"
+msgstr ""
+
+msgid "“%1” is ready"
+msgstr ""
+
+msgid "Heard: %1. Ignored as a similar word: %2. No dictation starts here."
+msgstr ""
+
+msgid "Started by something else you said in %1 of %2 tests"
+msgstr ""
+
+msgid "False alarms: %1 in %2 hours"
+msgstr ""
+
+msgid "Improve it"
+msgstr ""
+
+msgid "Done"
+msgstr ""
+
+msgid "Use this word"
 msgstr ""

@@ -9,6 +9,29 @@ Your input method keeps working. Sorime runs it unchanged and adds the dictated 
 > [!IMPORTANT]
 > With an online service, the sound of your microphone is sent to that service while a dictation runs. You need an API key, and the service may charge for its use. A model on your computer sends nothing.
 
+## Two ways to start
+
+| | With a key | With your own word |
+|---|---|---|
+| Start and end | press the shortcut, press it again | say your wake word and go on speaking; a pause ends it, and the shortcut works too |
+| Microphone | on only while you dictate | **always on** |
+| Before the first use | nothing | train the word on your graphics card |
+| Weak point | needs a hand on the keyboard | a similar word can start it by mistake |
+
+The wake word is found on your computer only, whichever recognition service you use. Until it is heard, the last seconds of sound stay in memory, and nothing is stored or sent. An icon in the system tray shows that Sorime listens, and a click on it pauses it and switches the microphone off.
+
+### Your own wake word
+
+**Dictation -> Create a wake word** asks for the word, lets you read it 30 times and then 30 similar words and other sentences, and trains a model. Your recordings stay on your computer. You can keep several words and switch between them.
+
+The model learns the word from your voice alone, so other people rarely start it. Each of them needs a word of their own.
+
+- Training needs a graphics card with Vulkan and downloads about 1 GB once. It took 12 to 28 minutes on an RTX 3070 next to other work, the only card on which it was tried.
+- Languages: Chinese, English, French, German, Italian, Japanese, Korean, Portuguese, Russian, Spanish. Only Korean was tried, with one word and one voice.
+- There the word was found in 38 of 40 tests, also quiet, in a room, with noise and next to somebody else who talks. Words that differ in one sound started it in 26 of 180 tests, and in 37 without the recordings of other words. For these tests the voice was synthetic.
+- For Chinese, English, Japanese and Korean, a second model checks each hit against similar words. In other languages they start it more often.
+- The window shows the numbers of your own word after the training.
+
 ## Speech recognition
 
 Choose a service or a local model in the settings. Each one shows only the settings that it supports, and keeps them when you try another one.
@@ -76,6 +99,8 @@ On Arch Linux:
 sudo pacman -S --needed base-devel rust qt6-base qt6-declarative kirigami kirigami-addons kdeclarative qqc2-desktop-style kde-cli-tools pipewire-audio libpulse libnotify wl-clipboard libsecret cmake vulkan-headers spirv-headers shaderc vulkan-icd-loader
 ```
 
+The training of wake words is built only with `LOCAL=vulkan`, the default. The build downloads ONNX Runtime.
+
 ## Installation
 
 ### Ready-made programs
@@ -101,7 +126,7 @@ sudo tar -xzf sorime-*.tar.gz -C /usr/local --strip-components=1
 If you installed Sorime in another way before, remove that first. To remove these programs, choose your input method again in System Settings → Virtual Keyboard, and then:
 
 ```sh
-sudo rm -r /usr/local/bin/sorime{,-local,-proxy,-settings} /usr/local/lib/sorime /usr/local/share/applications/sorime{,-proxy,-settings}.desktop /usr/local/share/locale/*/LC_MESSAGES/sorime.mo /usr/local/share/licenses/sorime
+sudo rm -r /usr/local/bin/sorime{,-local,-proxy,-settings,-train,-wake} /usr/local/lib/sorime /usr/local/share/applications/sorime{,-proxy,-settings}.desktop /usr/local/share/locale/*/LC_MESSAGES/sorime.mo /usr/local/share/licenses/sorime
 ```
 
 ### From the sources
@@ -120,7 +145,7 @@ Remove it with `make uninstall` and the same `PREFIX`. Before that, choose your 
 ## Setup
 
 1. Open **Sorime Settings**. If a warning about KWin is shown, press **Connect**. Sorime then starts the input method you used before.
-2. Choose a shortcut.
+2. Choose how to start: with a key, or with your own word.
 3. Under **Recognition**, choose a service and paste its API key, or choose **This computer** and download a model. The key is stored in the keyring (KWallet), not in the settings file.
 4. Press **Test connection**, then try it in the field below.
 
@@ -167,3 +192,5 @@ The local models recognize whole recordings. `sorime-local` finds the pauses, re
 ## License
 
 [MIT](LICENSE)
+
+What the training downloads has its own licenses: the LiveKit wake word encoder and Omnilingual ASR (Apache 2.0), voices of Common Voice (CC0), noise of the DNS Challenge (CC BY 4.0) and SenseVoice (FunASR model license).

@@ -1,7 +1,9 @@
 //! Settings of Sorime.
 
 mod backend;
+mod listener;
 mod shortcut;
+mod voice;
 
 use cxx_qt_lib::{QGuiApplication, QQmlApplicationEngine, QQuickStyle, QString, QUrl};
 use cxx_qt_lib_extras::QApplication;

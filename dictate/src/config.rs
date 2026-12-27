@@ -40,6 +40,9 @@ pub struct ProviderConfig {
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 #[serde(default)]
 pub struct Config {
+    /// None: the user has not chosen yet, and Sorime listens only when it is started.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub mode: Option<Mode>,
     /// Id in the catalog.
     pub provider: String,
     /// BCP-47 codes. Empty: detected.
@@ -57,12 +60,40 @@ pub struct Config {
     pub input_method: Option<String>,
     pub vocabulary: Vec<String>,
     pub replacements: Vec<Replacement>,
+    pub wake: Wake,
     pub providers: BTreeMap<String, ProviderConfig>,
+}
+
+/// What starts a dictation.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum Mode {
+    /// The shortcut. The microphone is off otherwise.
+    Button,
+    /// A wake word, or the shortcut. `sorime-wake` listens all the time, and only on this computer.
+    Wake,
+}
+
+/// Settings of the wake word mode. They stay when the other mode is chosen.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(default)]
+pub struct Wake {
+    /// Id of the chosen `wake::Entry`. Empty: none.
+    pub word: String,
+    /// A dictation that a wake word started ends after this much silence.
+    pub silence_ms: usize,
+}
+
+impl Default for Wake {
+    fn default() -> Self {
+        Self { word: String::new(), silence_ms: 3000 }
+    }
 }
 
 impl Default for Config {
     fn default() -> Self {
         Self {
+            mode: None,
             provider: PROVIDERS[0].id.into(),
             languages: Vec::new(),
             source: None,
@@ -72,6 +103,7 @@ impl Default for Config {
             input_method: None,
             vocabulary: Vec::new(),
             replacements: Vec::new(),
+            wake: Wake::default(),
             providers: BTreeMap::new(),
         }
     }
