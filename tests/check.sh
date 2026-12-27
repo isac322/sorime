@@ -22,6 +22,7 @@ never 3 'synthetic keys depend on the typing mode' 'ydotool|wtype|xdotool|virtua
 never 10 'deletes text of the user' 'send_delete_surrounding_text|send_keysym' 'proxy/src'
 never 13 'the proxy sees every key and must not reach a network or record text' 'tokio|ureq|tungstenite|TcpStream|UdpSocket|connection::|fs::write|log::\w+!\(.*\btext\b' 'proxy/src' 'proxy/Cargo.toml'
 never 13 'recognition on this computer must not reach a network' 'ureq|tungstenite|TcpStream|UdpSocket|connection::' 'local/src' 'local/Cargo.toml'
+never 13 'what always listens must not reach a network or store sound' 'ureq|tungstenite|TcpStream|UdpSocket|connection::|\.download\(|fs::write|File::create' 'wake/src' 'wake/Cargo.toml'
 never 13 'secrets and words in process arguments are visible to others' 'args?\(.*(api_key|&key|serde_json)' '*.rs'
 never 17 'the home directory of a person' '/home/(?!e2e\b)\w+|/Users/\w+' .
 never 17 'looks like a secret' 'sk-[A-Za-z0-9_-]{16,}|AIza[0-9A-Za-z_-]{30,}|xai-[A-Za-z0-9]{20,}|BEGIN [A-Z ]*PRIVATE KEY' .

@@ -33,6 +33,8 @@ No test can judge these. Look at them yourself:
 | `dictate/src/languages.rs` | Which model knows and mixes which languages. |
 | `dictate/src/text.rs` | Words and spaces in all scripts. |
 | `local/` | `sorime-local`, recognition on this computer. |
+| `wake/` | `sorime-wake`, listens for the wake word and shows the tray icon. Its library finds the word, also for the training. |
+| `train/` | `sorime-train`, trains a wake word. The files of a word are described in `dictate/src/wake.rs`. |
 | `settings/` | `sorime-settings`, Kirigami. |
 | `docs/releases/` | The notes of each release and their pictures. |
 | `tests/dist.sh` | Installs a release with the commands of the README. A program that Sorime starts belongs into these commands, for each distribution. |

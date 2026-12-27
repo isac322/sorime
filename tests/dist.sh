@@ -40,7 +40,7 @@ eval "${unpack/sorime-*.tar.gz/$(basename "$1")}"
 cd /
 PATH=/usr/local/bin:$PATH
 
-for program in sorime sorime-proxy sorime-settings sorime-local; do
+for program in sorime sorime-proxy sorime-settings sorime-local sorime-wake sorime-train; do
     libraries=$(ldd "/usr/local/bin/$program")
     ! grep 'not found' <<<"$libraries" || fail "$program lacks a library"
 done

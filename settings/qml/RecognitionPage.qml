@@ -321,6 +321,8 @@ FormCard.FormCardPage {
             onActivated: index => {
                 Backend.source = names[index];
                 Backend.save();
+                // It may be listening for the wake word with the old one.
+                Voice.apply();
                 currentIndex = Qt.binding(() => names.indexOf(Backend.source));
             }
         }

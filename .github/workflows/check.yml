@@ -19,7 +19,7 @@ jobs:
     runs-on: ubuntu-latest
     container: archlinux:base-devel
     steps:
-      - run: pacman -Syu --noconfirm --needed git rust qt6-base qt6-declarative kirigami kirigami-addons kdeclarative gettext cmake clang
+      - run: pacman -Syu --noconfirm --needed git rust qt6-base qt6-declarative kirigami kirigami-addons kdeclarative gettext cmake clang dbus shaderc spirv-headers vulkan-headers vulkan-icd-loader
       - uses: actions/checkout@v4
         with:
           fetch-depth: 0
@@ -30,7 +30,7 @@ jobs:
             ~/.cargo/registry
             target
           key: check-${{ hashFiles('Cargo.lock') }}
-      - run: make check LOCAL=cpu
+      - run: make check
 
   e2e:
     runs-on: ubuntu-latest

@@ -212,6 +212,8 @@ pub struct BackendRust {
     testing: bool,
     test_passed: bool,
     test_result: QString,
+    chosen_mode: Option<config::Mode>,
+    wake: config::Wake,
     /// The file was read. An unreadable file is never overwritten.
     loaded: bool,
 }
@@ -270,6 +272,8 @@ impl BackendRust {
         own.api_key_command = self.api_key_command.to_string().trim().into();
         providers.retain(|_, p| *p != ProviderConfig::default());
         Config {
+            mode: self.chosen_mode,
+            wake: self.wake.clone(),
             provider: self.provider.to_string(),
             languages: strings(&self.languages),
             source: Some(self.source.to_string()).filter(|s| !s.is_empty()),
@@ -336,6 +340,8 @@ impl qobject::Backend {
                 self.as_mut().set_replacement_to(list(c.replacements.iter().map(|r| &r.to)));
                 self.as_mut().set_providers(QString::from(&providers()));
                 self.as_mut().set_offered_languages(list(languages::OFFERED));
+                self.as_mut().rust_mut().chosen_mode = c.mode;
+                self.as_mut().rust_mut().wake = c.wake;
                 self.as_mut().rust_mut().all = c.providers;
                 self.as_mut().show_provider(&c.provider);
             }
@@ -367,6 +373,11 @@ impl qobject::Backend {
     fn save(mut self: Pin<&mut Self>) {
         if !self.loaded {
             return;
+        }
+        // `Voice` changes these two in the same file.
+        if let Ok(c) = Config::load(&config::path()) {
+            let mut rust = self.as_mut().rust_mut();
+            (rust.chosen_mode, rust.wake) = (c.mode, c.wake);
         }
         let error = self.config().save(&config::path()).err();
         let message = error.map_or_else(QString::default, |e| QString::from(&trf("Could not save: {}", e)));

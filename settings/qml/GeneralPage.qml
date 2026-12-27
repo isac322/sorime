@@ -3,7 +3,6 @@ import QtQuick.Controls as Controls
 import QtQuick.Layouts
 import org.kde.kirigami as Kirigami
 import org.kde.kirigamiaddons.formcard as FormCard
-import org.kde.kquickcontrols as KQuickControls
 import sorime
 
 FormCard.FormCardPage {
@@ -41,49 +40,6 @@ FormCard.FormCardPage {
             onActivated: index => {
                 Backend.changeInputMethod(ids[index]);
                 currentIndex = Qt.binding(() => saved);
-            }
-        }
-    }
-
-    FormCard.FormHeader {
-        title: Backend.tr("Shortcut")
-    }
-    FormCard.FormCard {
-        FormCard.AbstractFormDelegate {
-            background: null
-            contentItem: RowLayout {
-                ColumnLayout {
-                    spacing: 0
-                    Controls.Label {
-                        Layout.fillWidth: true
-                        text: Backend.tr("Start / stop dictation")
-                        elide: Text.ElideRight
-                    }
-                    Controls.Label {
-                        Layout.fillWidth: true
-                        text: Backend.tr("Applications no longer receive this key.")
-                        color: Kirigami.Theme.disabledTextColor
-                        font: Kirigami.Theme.smallFont
-                        wrapMode: Text.Wrap
-                    }
-                }
-                KQuickControls.KeySequenceItem {
-                    id: keys
-                    objectName: "shortcut"
-                    multiKeyShortcutsAllowed: false
-                    onKeySequenceModified: Backend.changeShortcut("" + keySequence)
-
-                    function show() {
-                        keySequence = Backend.shortcut;
-                    }
-                    Component.onCompleted: show()
-                    Connections {
-                        target: Backend
-                        function onShortcutChanged() {
-                            keys.show();
-                        }
-                    }
-                }
             }
         }
     }

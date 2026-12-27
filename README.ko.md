@@ -9,6 +9,29 @@ KDE Plasma Wayland용 실시간 음성 받아쓰기입니다. 말하는 동안 �
 > [!IMPORTANT]
 > 온라인 서비스를 쓰면 받아쓰는 동안 마이크 소리가 그 서비스로 전송됩니다. API 키가 필요하고, 사용 요금이 나올 수 있습니다. 이 컴퓨터에서 돌리는 모델은 아무것도 전송하지 않습니다.
 
+## 시작하는 두 가지 방법
+
+| | 단축키로 | 나만의 호출어로 |
+|---|---|---|
+| 시작과 끝 | 단축키를 누르고, 다시 눌러 끝냄 | 호출어를 말하고 이어서 말함. 말을 멈추면 끝나고, 단축키도 쓸 수 있음 |
+| 마이크 | 받아쓰는 동안에만 켜짐 | **항상 켜져 있음** |
+| 처음 쓰기 전에 | 준비할 것 없음 | 그래픽 카드로 호출어를 학습 |
+| 단점 | 키보드에 손이 닿아야 함 | 비슷한 말에 잘못 시작될 수 있음 |
+
+어떤 인식 서비스를 쓰든 호출어는 이 컴퓨터에서만 찾습니다. 그 전까지는 마지막 몇 초의 소리만 메모리에 두고, 아무것도 저장하거나 보내지 않습니다. 듣고 있을 때는 시스템 트레이에 아이콘이 보이고, 누르면 마이크를 끄고 잠시 멈춥니다.
+
+### 나만의 호출어
+
+**받아쓰기 -> 호출어 만들기**에서 말을 정하고, 호출어를 30번, 이어서 비슷한 단어와 다른 문장을 30개 읽으면 모델을 학습합니다. 녹음은 이 컴퓨터에만 남습니다. 호출어를 여러 개 만들어 두고 바꿔 쓸 수 있습니다.
+
+내 목소리로만 학습하므로 다른 사람이 불러도 거의 시작되지 않습니다. 여럿이 쓰려면 각자 호출어를 만들어야 합니다.
+
+- 학습에는 Vulkan을 지원하는 그래픽 카드가 필요하고, 처음 한 번 약 1GB를 내려받습니다. RTX 3070에서 다른 작업과 함께 12~28분 걸렸고, 다른 그래픽 카드로는 시험하지 않았습니다.
+- 언어: 독일어, 러시아어, 스페인어, 영어, 이탈리아어, 일본어, 중국어, 포르투갈어, 프랑스어, 한국어. 이 중 한국어만 한 사람의 목소리와 호출어 하나로 시험했습니다.
+- 이 시험에서 작은 소리, 울림, 소음, 옆 사람의 말소리까지 넣은 40번 중 38번 호출어를 알아들었습니다. 한 소리만 다른 말에는 180번 중 26번 반응했고, 다른 말 녹음이 없을 때는 37번이었습니다. 비슷한 말은 그 사람의 목소리를 합성해 시험했습니다.
+- 영어, 일본어, 중국어, 한국어는 다른 모델이 비슷한 말인지 한 번 더 확인합니다. 다른 언어에서는 비슷한 말에 더 자주 시작됩니다.
+- 학습이 끝나면 내 호출어의 결과가 창에 나옵니다.
+
 ## 음성 인식
 
 설정에서 온라인 서비스나 로컬 모델을 고릅니다. 고른 모델이 지원하는 설정만 보이고, 다른 것을 써 보는 동안에도 각각의 설정은 그대로 남습니다.
@@ -76,6 +99,8 @@ Arch Linux:
 sudo pacman -S --needed base-devel rust qt6-base qt6-declarative kirigami kirigami-addons kdeclarative qqc2-desktop-style kde-cli-tools pipewire-audio libpulse libnotify wl-clipboard libsecret cmake vulkan-headers spirv-headers shaderc vulkan-icd-loader
 ```
 
+호출어 학습 기능은 기본값인 `LOCAL=vulkan`일 때만 빌드됩니다. 빌드할 때 ONNX Runtime을 내려받습니다.
+
 ## 설치
 
 ### 만들어 둔 프로그램
@@ -101,7 +126,7 @@ sudo tar -xzf sorime-*.tar.gz -C /usr/local --strip-components=1
 전에 다른 방법으로 설치했다면 먼저 그것을 지우세요. 이 프로그램을 지울 때는 시스템 설정 → 가상 키보드에서 원래 입력기를 고른 뒤 실행합니다.
 
 ```sh
-sudo rm -r /usr/local/bin/sorime{,-local,-proxy,-settings} /usr/local/lib/sorime /usr/local/share/applications/sorime{,-proxy,-settings}.desktop /usr/local/share/locale/*/LC_MESSAGES/sorime.mo /usr/local/share/licenses/sorime
+sudo rm -r /usr/local/bin/sorime{,-local,-proxy,-settings,-train,-wake} /usr/local/lib/sorime /usr/local/share/applications/sorime{,-proxy,-settings}.desktop /usr/local/share/locale/*/LC_MESSAGES/sorime.mo /usr/local/share/licenses/sorime
 ```
 
 ### 소스로 설치
@@ -120,7 +145,7 @@ make install PREFIX=~/.local   # 또는: sudo make install
 ## 처음 설정
 
 1. **Sorime 설정**을 엽니다. KWin에 연결되지 않았다는 경고가 보이면 **연결**을 누르세요. 그러면 Sorime가 쓰던 입력기를 대신 실행합니다.
-2. 단축키를 고릅니다.
+2. 단축키로 시작할지, 나만의 호출어로 시작할지 고릅니다.
 3. **음성 인식**에서 서비스를 고르고 API 키를 붙여 넣습니다. 로컬 모델을 쓰려면 **이 컴퓨터**를 고르고 모델을 내려받습니다. 키는 설정 파일이 아니라 키링(KWallet)에 저장됩니다.
 4. **연결 시험**을 누른 뒤, 아래 칸에서 받아써 봅니다.
 
@@ -151,3 +176,5 @@ make install PREFIX=~/.local   # 또는: sudo make install
 ## 라이선스
 
 [MIT](LICENSE)
+
+학습할 때 내려받는 파일에는 각각의 라이선스가 있습니다. LiveKit 호출어 인코더와 Omnilingual ASR은 Apache 2.0, Common Voice 음성은 CC0, DNS Challenge 소음은 CC BY 4.0, SenseVoice는 FunASR 모델 라이선스입니다.

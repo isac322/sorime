@@ -1,6 +1,7 @@
 //! Dictation: microphone -> speech recognition -> sorime-proxy.
 //!
-//! Run once to start and again to stop.
+//! Run once to start and again to stop. With `--stdin` the sound comes from standard input, as
+//! 16-bit samples at 16 kHz, and the dictation stops at its end.
 
 use sorime::{
     config::{self, Config, Session},
@@ -12,15 +13,21 @@ use sorime::{
 };
 use std::{
     collections::VecDeque,
-    env, fs,
+    env,
+    f64::consts::PI,
+    fs,
     io::{Read, Write},
+    net::Shutdown,
+    os::{fd::FromRawFd, unix::net::UnixStream as StdStream},
     path::PathBuf,
     pin::pin,
     process::{Command, ExitCode, Stdio},
+    thread,
     time::Duration,
 };
 use tokio::{
-    io::AsyncReadExt,
+    io::{AsyncRead, AsyncReadExt},
+    net::UnixStream,
     process::ChildStdout,
     signal::unix::{Signal, SignalKind, signal},
     sync::mpsc,
@@ -30,6 +37,8 @@ use tokio_tungstenite::tungstenite::Message;
 
 /// Pieces of audio per second.
 const CHUNKS: usize = 10;
+/// Of the sound on standard input.
+const INPUT_RATE: u32 = 16000;
 const MAX_FAILURES: u32 = 5;
 /// Of 32767. A live microphone is noisier than this.
 const SILENCE_PEAK: u16 = 100;
@@ -201,7 +210,93 @@ fn incomplete() -> String {
     tr("The last words may be missing, because no result arrived for them.")
 }
 
-async fn record(mut recording: ChildStdout, rate: u32, audio: mpsc::UnboundedSender<Vec<u8>>) {
+/// Converts 16-bit samples to another rate, piece by piece.
+struct Resampler {
+    /// The two rates without their common factor.
+    from: usize,
+    to: usize,
+    /// Weights of the samples around each of the `to` places between two samples.
+    weights: Vec<[f32; 2 * Self::HALF]>,
+    samples: Vec<f32>,
+    /// Place of the next result in `samples`, counted in parts of 1 / `to`.
+    next: usize,
+}
+
+impl Resampler {
+    /// Samples on each side that count for a result.
+    const HALF: usize = 16;
+
+    fn new(from: u32, to: u32) -> Self {
+        let mut divisor = (from, to);
+        while divisor.1 > 0 {
+            divisor = (divisor.1, divisor.0 % divisor.1);
+        }
+        let (from, to) = ((from / divisor.0) as usize, (to / divisor.0) as usize);
+        // Nothing above what the lower rate can carry.
+        let cutoff = (to as f64 / from as f64).min(1.0);
+        let weights = (0..to).map(|place| {
+            let weight = |i: usize| {
+                let distance = i as f64 - (Self::HALF - 1) as f64 - place as f64 / to as f64;
+                let angle = PI * distance * cutoff;
+                let sinc = if angle == 0.0 { 1.0 } else { angle.sin() / angle };
+                (cutoff * sinc * (PI * distance / (2 * Self::HALF) as f64).cos().powi(2)) as f32
+            };
+            std::array::from_fn(weight)
+        });
+        Self { from, to, weights: weights.collect(), samples: vec![0.0; Self::HALF - 1], next: (Self::HALF - 1) * to }
+    }
+
+    /// The little-endian samples that are complete with these ones, or all at the end.
+    fn feed(&mut self, samples: impl Iterator<Item = i16>, is_end: bool) -> Vec<u8> {
+        self.samples.extend(samples.map(f32::from));
+        if is_end {
+            self.samples.resize(self.samples.len() + Self::HALF, 0.0);
+        }
+        let mut result = Vec::new();
+        while self.next / self.to + Self::HALF < self.samples.len() {
+            let around = &self.samples[self.next / self.to + 1 - Self::HALF..];
+            let sum: f32 = self.weights[self.next % self.to].iter().zip(around).map(|(w, s)| w * s).sum();
+            // Limited to the range of the type.
+            result.extend_from_slice(&(sum.round() as i16).to_le_bytes());
+            self.next += self.from;
+        }
+        let done = (self.next / self.to + 1 - Self::HALF).min(self.samples.len());
+        self.samples.drain(..done);
+        self.next -= done * self.to;
+        result
+    }
+}
+
+/// Sound from standard input. It ends early when the returned socket is shut down.
+fn standard_input(rate: u32) -> std::io::Result<(UnixStream, StdStream)> {
+    let (sound, mut writer) = StdStream::pair()?;
+    let stop = writer.try_clone()?;
+    sound.set_nonblocking(true)?;
+    // Reading from any kind of file can block, so it has a thread. The process does not wait for it.
+    thread::spawn(move || {
+        // SAFETY: nothing else in this program uses standard input. It is closed at the end, so
+        // that the other side notices.
+        let mut input = unsafe { fs::File::from_raw_fd(0) };
+        let mut resampler = Resampler::new(INPUT_RATE, rate);
+        let (mut data, mut filled) = ([0; 4096], 0);
+        loop {
+            let n = input.read(&mut data[filled..]).unwrap_or(0);
+            filled += n;
+            let (samples, _) = data[..filled].as_chunks::<2>();
+            let sound = resampler.feed(samples.iter().map(|s| i16::from_le_bytes(*s)), n == 0);
+            if writer.write_all(&sound).is_err() || n == 0 {
+                break;
+            }
+            // Half a sample stays for the next time.
+            data[0] = data[filled - 1];
+            filled %= 2;
+        }
+        let _ = writer.shutdown(Shutdown::Both);
+    });
+    Ok((UnixStream::from_std(sound)?, stop))
+}
+
+async fn record(mut recording: impl AsyncRead + Unpin, rate: u32, audio: mpsc::UnboundedSender<Vec<u8>>) {
     let (mut peak, mut chunks) = (0, 0);
     // 16-bit samples.
     let size = rate as usize / CHUNKS * 2;
@@ -229,7 +324,38 @@ async fn stop_requested(term: &mut Signal, int: &mut Signal) {
     }
 }
 
-async fn dictate(term: &mut Signal, int: &mut Signal) -> Result<(), String> {
+/// Where the sound comes from, and how to end it.
+enum Source {
+    Microphone(tokio::process::Child),
+    Input(StdStream),
+}
+
+impl Source {
+    fn stop(&self) {
+        match self {
+            Self::Microphone(recorder) => {
+                if let Some(pid) = recorder.id() {
+                    // SAFETY: the child was not waited for, so the pid is still its own.
+                    unsafe { libc::kill(pid as i32, libc::SIGTERM) };
+                }
+            }
+            Self::Input(input) => drop(input.shutdown(Shutdown::Both)),
+        }
+    }
+}
+
+fn microphone(config: &Config, rate: u32) -> Result<(ChildStdout, Source), String> {
+    let mut recorder = tokio::process::Command::new("pw-record");
+    recorder.args(["--raw", &format!("--rate={rate}"), "--channels=1", "--format=s16"]);
+    if let Some(source) = &config.source {
+        recorder.args(["--target", source]);
+    }
+    let mut recorder = recorder.arg("-").stdout(Stdio::piped()).kill_on_drop(true).spawn().map_err(|e| trf("Could not run pw-record: {}", e))?;
+    let recording = recorder.stdout.take().expect("stdout is piped");
+    Ok((recording, Source::Microphone(recorder)))
+}
+
+async fn dictate(from_input: bool, term: &mut Signal, int: &mut Signal) -> Result<(), String> {
     let config = Config::load(&config::path())?;
     let session = config.session()?;
     let api_key = config.api_key()?;
@@ -239,18 +365,16 @@ async fn dictate(term: &mut Signal, int: &mut Signal) -> Result<(), String> {
     let path = runtime_file("sorime.sock");
     let proxy = delivery::connect(&path).await?;
 
-    let mut recorder = tokio::process::Command::new("pw-record");
-    recorder.args(["--raw", &format!("--rate={rate}"), "--channels=1", "--format=s16"]);
-    if let Some(source) = &config.source {
-        recorder.args(["--target", source]);
-    }
-    let mut recorder = recorder
-        .arg("-")
-        .stdout(Stdio::piped())
-        .kill_on_drop(true)
-        .spawn()
-        .map_err(|e| trf("Could not run pw-record: {}", e))?;
-    let recording = recorder.stdout.take().expect("stdout is piped");
+    let (audio_tx, audio) = mpsc::unbounded_channel();
+    let source = if from_input {
+        let (sound, stop) = standard_input(rate).map_err(|e| e.to_string())?;
+        tokio::spawn(record(sound, rate, audio_tx));
+        Source::Input(stop)
+    } else {
+        let (recording, source) = microphone(&config, rate)?;
+        tokio::spawn(record(recording, rate, audio_tx));
+        source
+    };
 
     if config.keep_awake {
         // tail ends with this process, however it ends.
@@ -262,9 +386,7 @@ async fn dictate(term: &mut Signal, int: &mut Signal) -> Result<(), String> {
             .spawn();
     }
 
-    let (audio_tx, audio) = mpsc::unbounded_channel();
     let (proxy_tx, texts) = mpsc::unbounded_channel();
-    tokio::spawn(record(recording, rate, audio_tx));
     let mut feeder = tokio::spawn(Delivery::new(path, proxy).run(texts));
     let mut dictation = Dictation {
         config,
@@ -287,17 +409,14 @@ async fn dictate(term: &mut Signal, int: &mut Signal) -> Result<(), String> {
     let result = {
         let mut running = pin!(dictation.run());
         tokio::select! {
-            result = &mut running => result.and(Err(interrupted())),
+            result = &mut running => if from_input { result } else { result.and(Err(interrupted())) },
             // It ends by itself only when the proxy is gone.
             delivered = &mut feeder => {
                 let (undelivered, result) = delivered.map_err(|e| e.to_string())?;
                 return result.map_err(|e| hand_over(&undelivered, Some(e)).unwrap_or_default());
             }
             () = stop_requested(term, int) => {
-                if let Some(pid) = recorder.id() {
-                    // SAFETY: the child was not waited for, so the pid is still its own.
-                    unsafe { libc::kill(pid as i32, libc::SIGTERM) };
-                }
+                source.stop();
                 timeout(limit, &mut running).await.unwrap_or_else(|_| Err(incomplete()))
             }
         }
@@ -344,11 +463,15 @@ fn copy(text: &str) -> std::io::Result<()> {
     written.and(if status.success() { Ok(()) } else { Err(std::io::Error::other(status.to_string())) })
 }
 
-async fn run() -> Result<(), String> {
+async fn run(from_input: bool) -> Result<(), String> {
     let error = |e: std::io::Error| e.to_string();
     let path = runtime_file("sorime.pid");
     let mut lock = fs::OpenOptions::new().read(true).append(true).create(true).open(path).map_err(error)?;
     if lock.try_lock().is_err() {
+        // The wake word does not stop what the user started in the same moment.
+        if from_input {
+            return Ok(());
+        }
         let mut pid = String::new();
         lock.read_to_string(&mut pid).map_err(error)?;
         // Empty while the other process is just starting.
@@ -365,7 +488,7 @@ async fn run() -> Result<(), String> {
     let mut int = signal(SignalKind::interrupt()).map_err(error)?;
     lock.set_len(0).map_err(error)?;
     lock.write_all(std::process::id().to_string().as_bytes()).map_err(error)?;
-    let result = dictate(&mut term, &mut int).await;
+    let result = dictate(from_input, &mut term, &mut int).await;
     let _ = lock.set_len(0);
     result
 }
@@ -373,12 +496,35 @@ async fn run() -> Result<(), String> {
 #[tokio::main(flavor = "current_thread")]
 async fn main() -> ExitCode {
     i18n::init();
-    match run().await {
+    match run(env::args().nth(1).as_deref() == Some("--stdin")).await {
         Ok(()) => ExitCode::SUCCESS,
         Err(e) => {
             eprintln!("{e}");
             notify(&e, "critical");
             ExitCode::FAILURE
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn inv11_resampling_keeps_every_moment() {
+        // A tone that both rates can carry, in pieces of odd lengths.
+        let tone = |rate: u32| move |i: usize| (10000.0 * (2.0 * PI * 440.0 * i as f64 / f64::from(rate)).sin()).round() as i16;
+        let sound: Vec<i16> = (0..16000).map(tone(16000)).collect();
+        for rate in [16000, 24000, 48000, 8000] {
+            let mut resampler = Resampler::new(16000, rate);
+            let mut result: Vec<u8> = sound.chunks(777).flat_map(|piece| resampler.feed(piece.iter().copied(), false)).collect();
+            result.extend(resampler.feed(std::iter::empty(), true));
+            let result: Vec<i16> = result.as_chunks().0.iter().map(|s| i16::from_le_bytes(*s)).collect();
+            assert_eq!(result.len(), rate as usize, "one second at {rate} Hz");
+            // The tone starts and ends suddenly.
+            let edge = rate as usize / 500;
+            let error = (edge..result.len() - edge).map(|i| (result[i] - tone(rate)(i)).abs()).max().unwrap();
+            assert!(error <= if rate == 16000 { 0 } else { 40 }, "{error} at {rate} Hz");
         }
     }
 }
