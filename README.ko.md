@@ -78,15 +78,31 @@ sudo pacman -S --needed base-devel rust qt6-base qt6-declarative kirigami kiriga
 
 ## 설치
 
-### Arch Linux 패키지
+### 만들어 둔 프로그램
 
-AMD와 Intel용(`x86_64`), 64비트 ARM용(`aarch64`) 패키지가 있습니다. 어떤 것이 필요한지는 `uname -m`으로 알 수 있습니다. 최신 [릴리즈](https://github.com/isac322/sorime/releases/latest)에서 내려받아 설치합니다.
+Debian 13, Ubuntu 26.04, Fedora, openSUSE Tumbleweed, Arch Linux와, Plasma 6이 있고 라이브러리가 이만큼 새로운 배포판에서 쓸 수 있습니다. Ubuntu 24.04는 Plasma 5라서 쓸 수 없습니다.
+
+1. Sorime가 쓰는 프로그램을 설치합니다. 대부분은 Plasma에 들어 있습니다.
 
 ```sh
-sudo pacman -U sorime-*-"$(uname -m)".pkg.tar.zst
+sudo apt install qml6-module-org-kde-desktop qml6-module-org-kde-kirigami qml6-module-org-kde-kirigamiaddons-formcard qml6-module-org-kde-kquickcontrols libqt6widgets6 libvulkan1 kde-cli-tools libkf6config-bin libnotify-bin libsecret-tools pipewire-bin pulseaudio-utils wl-clipboard   # Debian 13, Ubuntu 26.04
+sudo dnf install kf6-qqc2-desktop-style kf6-kirigami kf6-kirigami-addons kf6-kdeclarative qt6-qtdeclarative vulkan-loader kde-cli-tools kf6-kconfig libnotify libsecret pipewire-utils pulseaudio-utils wl-clipboard   # Fedora
+sudo zypper install kf6-qqc2-desktop-style kf6-kirigami-imports kirigami-addons6 kf6-kdeclarative-imports libQt6Widgets6 libvulkan1 kde-cli-tools6 kf6-kconfig libnotify-tools secret-tool pipewire-tools pulseaudio-utils wl-clipboard   # openSUSE Tumbleweed
+sudo pacman -S --needed qqc2-desktop-style kirigami kirigami-addons kdeclarative vulkan-icd-loader kde-cli-tools kconfig libnotify libsecret pipewire-audio libpulse wl-clipboard   # Arch Linux
 ```
 
-Manjaro처럼 Arch의 업데이트를 늦게 받는 배포판에는 패키지에 필요한 라이브러리 버전이 아직 없을 수 있습니다. 전에 소스로 설치했다면 먼저 같은 `PREFIX`로 `make uninstall`을 실행하세요.
+2. 최신 [릴리즈](https://github.com/isac322/sorime/releases/latest)에서 프로세서에 맞는 파일을 내려받습니다. AMD와 Intel은 `x86_64`, 64비트 ARM은 `aarch64`입니다. `uname -m`으로 알 수 있습니다.
+3. 압축을 풉니다. 이전 버전을 업데이트할 때도 같습니다. 업데이트한 뒤에는 로그아웃했다가 다시 로그인하세요.
+
+```sh
+sudo tar -xzf sorime-*.tar.gz -C /usr/local --strip-components=1
+```
+
+전에 다른 방법으로 설치했다면 먼저 그것을 지우세요. 이 프로그램을 지울 때는 시스템 설정 → 가상 키보드에서 원래 입력기를 고른 뒤 실행합니다.
+
+```sh
+sudo rm -r /usr/local/bin/sorime{,-local,-proxy,-settings} /usr/local/lib/sorime /usr/local/share/applications/sorime{,-proxy,-settings}.desktop /usr/local/share/locale/*/LC_MESSAGES/sorime.mo /usr/local/share/licenses/sorime
+```
 
 ### 소스로 설치
 

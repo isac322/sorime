@@ -1,14 +1,15 @@
 name: Release
 
-# A tag such as v1.2.3 publishes a release. Pull requests only try whether the package can be built.
+# A tag such as v1.2.3 publishes a release. Pull requests only try whether its files work.
 on:
   push:
     tags: ["v*"]
   pull_request:
     paths:
       - .github/workflows/release.yml
-      - packaging/**
-      - tests/package.sh
+      - docs/releases/**
+      - tests/dist.sh
+      - README.md
       - Makefile
       - data/**
       - local/**
@@ -36,58 +37,54 @@ jobs:
     needs: tag
     uses: ./.github/workflows/check.yml
 
-  package:
+  build:
     needs: invariants
     # The jobs before it are skipped in a pull request, where check.yml runs by itself.
     if: ${{ !failure() && !cancelled() }}
     strategy:
       fail-fast: false
       matrix:
-        # packaging/release-notes.md tells users which one they need.
         include:
-          - { cpu: x86_64, runner: ubuntu-latest, image: "archlinux:base-devel" }
-          # Arch Linux has no image for ARM.
-          - { cpu: aarch64, runner: ubuntu-24.04-arm, image: "menci/archlinuxarm:base-devel" }
+          - { cpu: x86_64, runner: ubuntu-latest }
+          - { cpu: aarch64, runner: ubuntu-24.04-arm }
     runs-on: ${{ matrix.runner }}
-    container: ${{ matrix.image }}
+    # Debian 13 has the oldest libraries of all distributions with Plasma 6 that are tried below.
+    container: rust:trixie
     steps:
-      # The container already isolates pacman, and does not let it do so itself. Only the image of Arch
-      # Linux is prepared for that.
-      - run: sed -i 's/^\[options\]$/&\nDisableSandbox/' /etc/pacman.conf
-      - run: pacman -Syu --noconfirm --needed git
+      - run: |
+          apt-get update
+          apt-get install --yes qt6-base-dev qt6-declarative-dev cmake clang gettext jq glslc spirv-headers libvulkan-dev
       - uses: actions/checkout@v4
-      - name: makepkg
-        run: |
-          # makepkg refuses to run as root.
-          useradd --create-home build
-          echo 'build ALL=(ALL) NOPASSWD: ALL' > /etc/sudoers.d/build
-          install -d dist
-          chown -R build .
-          cd packaging/arch
-          runuser -u build -- env PKGDEST="$GITHUB_WORKSPACE/dist" PKGEXT=.pkg.tar.zst makepkg --syncdeps --noconfirm
+      - run: make dist
       - uses: actions/upload-artifact@v4
         with:
-          name: package-${{ matrix.cpu }}
-          path: dist/*.pkg.tar.zst
+          name: build-${{ matrix.cpu }}
+          path: dist
           if-no-files-found: error
 
   install:
-    needs: package
+    needs: build
     if: ${{ !failure() && !cancelled() }}
     strategy:
       fail-fast: false
       matrix:
+        # The distributions that the README names.
         include:
+          - { cpu: x86_64, runner: ubuntu-latest, image: "debian:trixie", more: --processors }
+          - { cpu: x86_64, runner: ubuntu-latest, image: "ubuntu:26.04" }
+          - { cpu: x86_64, runner: ubuntu-latest, image: "fedora:latest" }
+          - { cpu: x86_64, runner: ubuntu-latest, image: "opensuse/tumbleweed" }
           - { cpu: x86_64, runner: ubuntu-latest, image: "archlinux:base" }
-          - { cpu: aarch64, runner: ubuntu-24.04-arm, image: "menci/archlinuxarm:base" }
+          - { cpu: aarch64, runner: ubuntu-24.04-arm, image: "debian:trixie", more: --processors }
+          - { cpu: aarch64, runner: ubuntu-24.04-arm, image: "fedora:latest" }
     runs-on: ${{ matrix.runner }}
     steps:
       - uses: actions/checkout@v4
       - uses: actions/download-artifact@v4
         with:
-          name: package-${{ matrix.cpu }}
+          name: build-${{ matrix.cpu }}
           path: dist
-      - run: docker run --rm --volume "$PWD:/src:ro" ${{ matrix.image }} sh -c '/src/tests/package.sh /src/dist/*.pkg.tar.zst'
+      - run: docker run --rm --volume "$PWD:/src:ro" ${{ matrix.image }} bash -c '/src/tests/dist.sh /src/dist/*.tar.gz ${{ matrix.more }}'
 
   # Also in a pull request: its summary shows the notes.
   notes:
@@ -98,17 +95,17 @@ jobs:
       - uses: actions/checkout@v4
       - uses: actions/download-artifact@v4
         with:
-          pattern: package-*
+          pattern: build-*
           path: dist
           merge-multiple: true
       - run: |
-          version=$(basename dist/*-x86_64.pkg.tar.zst -x86_64.pkg.tar.zst)
-          sed "s/@VERSION@/${version#sorime-}/g" packaging/release-notes.md > notes.md
+          version=$(sed -n 's/^version = "\(.*\)"$/\1/p' Cargo.toml)
+          cp "docs/releases/v$version.md" notes.md
           cat notes.md >> "$GITHUB_STEP_SUMMARY"
           cd dist
           # The notes name exactly the files of the release.
-          diff <(grep -o 'sorime-[^ `*]*\.zst' ../notes.md | sort -u) <(printf '%s\n' *.zst | sort)
-          sha256sum -- *.pkg.tar.zst | tee SHA256SUMS
+          diff <(grep -oE 'sorime-[0-9][^ `*]*\.tar\.gz' ../notes.md | sort -u) <(printf '%s\n' *.tar.gz | sort)
+          sha256sum -- *.tar.gz | tee SHA256SUMS
       - uses: actions/upload-artifact@v4
         with:
           name: release
@@ -127,7 +124,7 @@ jobs:
       - uses: actions/download-artifact@v4
         with:
           name: release
-      - run: gh release create "$GITHUB_REF_NAME" --verify-tag --notes-file notes.md --generate-notes dist/*
+      - run: gh release create "$GITHUB_REF_NAME" --verify-tag --notes-file notes.md dist/*
         env:
           GH_TOKEN: ${{ github.token }}
           GH_REPO: ${{ github.repository }}

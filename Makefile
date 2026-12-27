@@ -36,6 +36,27 @@ uninstall:
 	rm -rf "$(DESTDIR)$(LIBDIR)"
 	for l in $(LANGUAGES); do rm -f "$(DESTDIR)$(LOCALEDIR)/$$l/LC_MESSAGES/sorime.mo"; done
 
+# The archive of a release, which is unpacked into /usr/local. It has no directories, because unpacking
+# would change the rights of those that exist.
+NAME = sorime-$(shell sed -n 's/^version = "\(.*\)"$$/\1/p' Cargo.toml)-$(shell uname -m)-linux
+ROOT = target/dist/usr/local
+LICENSES = $(ROOT)/share/licenses/sorime
+dist:
+	rm -rf target/dist
+	$(MAKE) build EVERY_PROCESSOR=1
+	$(MAKE) install EVERY_PROCESSOR=1 PREFIX=/usr/local DESTDIR=target/dist
+	find $(ROOT)/bin $(ROOT)/lib -type f -exec strip --strip-unneeded {} +
+	install -Dm644 LICENSE $(LICENSES)/LICENSE
+	# The programs contain these crates, and most licenses ask for a copy of their text.
+	cargo metadata --locked --format-version 1 --filter-platform $(shell uname -m)-unknown-linux-gnu | \
+		jq -r '.packages[] | select(.source) | "\(.name)-\(.version) \(.manifest_path)"' | \
+		while read -r crate manifest; do \
+			find "$${manifest%/*}" -maxdepth 1 -type f \( -iname '*licen[sc]e*' -o -iname 'copying*' -o -iname 'notice*' \) \
+				-exec install -Dm644 -t "$(LICENSES)/crates/$$crate" {} + || exit 1; done
+	install -d dist
+	cd $(ROOT) && find * ! -type d | sort | \
+		tar --create --gzip --file $(CURDIR)/dist/$(NAME).tar.gz --owner 0 --group 0 --transform 's,^,$(NAME)/,S' --files-from -
+
 # The template of all messages. The sources of all programs count.
 POT = po/sorime.pot
 pot:
@@ -55,4 +76,4 @@ check:
 e2e:
 	tests/e2e/run.sh
 
-.PHONY: build install uninstall pot po check e2e
+.PHONY: build install uninstall dist pot po check e2e
