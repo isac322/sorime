@@ -78,15 +78,31 @@ sudo pacman -S --needed base-devel rust qt6-base qt6-declarative kirigami kiriga
 
 ## Installation
 
-### Package for Arch Linux
+### Ready-made programs
 
-There is a package for AMD and Intel (`x86_64`) and one for 64-bit ARM (`aarch64`). `uname -m` shows which one you need. Download it from the newest [release](https://github.com/isac322/sorime/releases/latest) and install it:
+For Debian 13, Ubuntu 26.04, Fedora, openSUSE Tumbleweed, Arch Linux and others with Plasma 6 and at least as new libraries. Ubuntu 24.04 has Plasma 5 and is too old.
+
+1. Install what Sorime uses. Most of it comes with Plasma.
 
 ```sh
-sudo pacman -U sorime-*-"$(uname -m)".pkg.tar.zst
+sudo apt install qml6-module-org-kde-desktop qml6-module-org-kde-kirigami qml6-module-org-kde-kirigamiaddons-formcard qml6-module-org-kde-kquickcontrols libqt6widgets6 libvulkan1 kde-cli-tools libkf6config-bin libnotify-bin libsecret-tools pipewire-bin pulseaudio-utils wl-clipboard   # Debian 13, Ubuntu 26.04
+sudo dnf install kf6-qqc2-desktop-style kf6-kirigami kf6-kirigami-addons kf6-kdeclarative qt6-qtdeclarative vulkan-loader kde-cli-tools kf6-kconfig libnotify libsecret pipewire-utils pulseaudio-utils wl-clipboard   # Fedora
+sudo zypper install kf6-qqc2-desktop-style kf6-kirigami-imports kirigami-addons6 kf6-kdeclarative-imports libQt6Widgets6 libvulkan1 kde-cli-tools6 kf6-kconfig libnotify-tools secret-tool pipewire-tools pulseaudio-utils wl-clipboard   # openSUSE Tumbleweed
+sudo pacman -S --needed qqc2-desktop-style kirigami kirigami-addons kdeclarative vulkan-icd-loader kde-cli-tools kconfig libnotify libsecret pipewire-audio libpulse wl-clipboard   # Arch Linux
 ```
 
-Distributions that get the updates of Arch later, such as Manjaro, can lack a library version that the package needs. If you installed from the sources before, run `make uninstall` with the same `PREFIX` first.
+2. Download the file for your processor from the newest [release](https://github.com/isac322/sorime/releases/latest): `x86_64` for AMD and Intel, `aarch64` for 64-bit ARM. `uname -m` prints which one you have.
+3. Unpack it. This also updates an older version; then log out and in again.
+
+```sh
+sudo tar -xzf sorime-*.tar.gz -C /usr/local --strip-components=1
+```
+
+If you installed Sorime in another way before, remove that first. To remove these programs, choose your input method again in System Settings → Virtual Keyboard, and then:
+
+```sh
+sudo rm -r /usr/local/bin/sorime{,-local,-proxy,-settings} /usr/local/lib/sorime /usr/local/share/applications/sorime{,-proxy,-settings}.desktop /usr/local/share/locale/*/LC_MESSAGES/sorime.mo /usr/local/share/licenses/sorime
+```
 
 ### From the sources
 
