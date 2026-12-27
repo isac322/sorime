@@ -16,7 +16,7 @@ use tokio::time::{sleep, timeout};
 use tract_onnx::pb;
 use zbus::{Connection, Proxy, connection::Builder, interface};
 
-const RECORDER: &str = "#!/bin/sh\necho $$ > \"$WORLD/recorder\"\nexec tail -c +1 -f \"$WORLD/microphone\"\n";
+const RECORDER: &str = "#!/bin/sh\necho \"$@\" > \"$WORLD/arguments\"\necho $$ > \"$WORLD/recorder\"\nexec tail -c +1 -f \"$WORLD/microphone\"\n";
 const DICTATION: &str = "#!/bin/sh
 [ \"$1\" = --stdin ] || exit 1
 echo $$ > \"$XDG_RUNTIME_DIR/sorime.pid\"
@@ -245,6 +245,22 @@ async fn inv13_it_listens_only_if_the_desktop_shows_it() {
     world.wait_for("error").await;
     sleep(Duration::from_millis(200)).await;
     assert!(!world.records());
+}
+
+#[tokio::test]
+async fn a_changed_microphone_is_used_at_once() {
+    let world = World::new("source", true).await;
+    world.wait_for("listening").await;
+    let file = world.dir.join("sorime.toml");
+    let config = fs::read_to_string(&file).unwrap();
+    fs::write(&file, format!("source = \"another\"\n{config}")).unwrap();
+    world.proxy().await.call_method("Reload", &()).await.unwrap();
+    let changed = async {
+        while !fs::read_to_string(world.dir.join("arguments")).unwrap().contains("another") {
+            sleep(Duration::from_millis(10)).await;
+        }
+    };
+    timeout(Duration::from_secs(5), changed).await.expect("it records from the new microphone");
 }
 
 #[tokio::test]

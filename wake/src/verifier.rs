@@ -165,6 +165,10 @@ pub struct Verifier {
 impl Verifier {
     /// None if the model does not know the language or the letters of the word.
     pub fn open(word: &Word) -> Result<Option<Self>, String> {
+        // Its files are downloaded only for the languages that it knows.
+        if !models::has_second_look(languages::base(&word.language)) {
+            return Ok(None);
+        }
         let file = |id| models::model(id).filter(|m| m.is_downloaded()).map(|m| m.path()).ok_or_else(|| tr("The model is not downloaded yet. Download it in Sorime Settings."));
         let (model, tokens) = (file(SENSE_VOICE)?, file(SENSE_VOICE_TOKENS)?);
         let tokens = fs::read_to_string(tokens).map_err(|e| e.to_string())?;
@@ -288,6 +292,16 @@ fn spell(best: impl Iterator<Item = usize>, texts: &[String]) -> String {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_language_without_a_second_look_needs_no_files() {
+        for voices in models::VOICES.iter().filter(|v| !models::has_second_look(v.language)) {
+            let word = Word { text: "Sorime".into(), language: voices.language.into() };
+            assert!(matches!(Verifier::open(&word), Ok(None)), "{}", voices.language);
+            let files = models::training(voices.language);
+            assert!(files.iter().all(|m| ![SENSE_VOICE, SENSE_VOICE_TOKENS].contains(&m.id)), "{}", voices.language);
+        }
+    }
 
     #[test]
     fn the_loudness_is_that_of_kaldi() {

@@ -77,6 +77,11 @@ pub mod qobject {
 
         #[qinvokable]
         fn reload(self: Pin<&mut Self>);
+
+        /// The listener reads the settings file again, after a change that `Voice` did not make.
+        #[qinvokable]
+        fn apply(&self);
+
         /// `button` or `wake`. Starts or ends the listener.
         #[qinvokable]
         fn choose_mode(self: Pin<&mut Self>, mode: &QString);
@@ -306,6 +311,10 @@ impl qobject::Voice {
             self.ask(Ask::Reload);
         }
         result.is_ok()
+    }
+
+    fn apply(&self) {
+        self.ask(Ask::Reload);
     }
 
     fn ask(&self, command: Ask) {
