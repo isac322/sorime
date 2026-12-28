@@ -28,7 +28,6 @@ Kirigami.ApplicationWindow {
 
     // One page at a time, also in a wide window.
     pageStack.columnView.columnResizeMode: Kirigami.ColumnView.SingleColumn
-    pageStack.globalToolBar.style: Kirigami.ApplicationHeaderStyle.ToolBar
 
     globalDrawer: Kirigami.GlobalDrawer {
         modal: !root.wideScreen

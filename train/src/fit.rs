@@ -3,13 +3,14 @@
 use crate::{
     augment::{Recipe, Surroundings},
     batch::{Corpus, SCORED, WINDOW},
-    net::{FRAME, Net},
-    phrase::{self, Tensors},
+    net::Net,
+    phrase::Tensors,
     sound::{SECOND, to_f32},
 };
 use burn_tensor::{Device, Tensor, TensorData, activation::log_sigmoid};
 use rand::{SeedableRng, rngs::StdRng};
 use rayon::prelude::*;
+use sorime_wake::hits;
 use std::{f64::consts::PI, fs, ops::Range, path::Path, sync::mpsc, thread};
 
 const WARM_UP: f64 = 500.0;
@@ -82,31 +83,23 @@ impl Fit {
     }
 
     pub fn save(&self, path: &Path) -> Result<(), String> {
-        let mut tensors = Tensors::new();
-        for (name, tensor) in [("values", &self.values), ("momentum", &self.momentum), ("variance", &self.variance), ("average", &self.average)] {
-            let values = numbers(tensor.clone())?;
-            tensors.insert(name.into(), (vec![values.len()], values));
-        }
-        tensors.insert("step".into(), (vec![1], vec![self.step as f32]));
+        let state = [&self.values, &self.momentum, &self.variance, &self.average].map(Tensor::clone);
+        let mut saved = numbers(Tensor::cat(state.into(), 0))?;
+        saved.push(self.step as f32);
         let new = path.with_extension("new");
-        fs::write(&new, phrase::write(&tensors)?).and_then(|()| fs::rename(new, path)).map_err(|e| e.to_string())
+        let bytes: Vec<u8> = saved.into_iter().flat_map(f32::to_le_bytes).collect();
+        fs::write(&new, bytes).and_then(|()| fs::rename(new, path)).map_err(|e| e.to_string())
     }
 
     /// Goes on from a file of `save`, if it is one of this training.
     pub fn resume(&mut self, path: &Path) {
-        let Some(mut saved) = fs::read(path).ok().and_then(|b| phrase::read(&b).ok()) else { return };
+        let bytes = fs::read(path).unwrap_or_default();
+        let saved: Vec<f32> = bytes.as_chunks().0.iter().map(|b| f32::from_le_bytes(*b)).collect();
         let length = self.values.dims()[0];
-        let mut take = |name| saved.remove(name).map(|(_, v)| v);
-        let Some(step) = take("step").and_then(|s| s.first().copied()) else { return };
-        let parts = ["values", "momentum", "variance", "average"].map(take);
-        if let [Some(values), Some(momentum), Some(variance), Some(average)] = parts
-            && [&values, &momentum, &variance, &average].iter().all(|v| v.len() == length)
-        {
-            self.values = row(values, &self.device);
-            self.momentum = row(momentum, &self.device);
-            self.variance = row(variance, &self.device);
-            self.average = row(average, &self.device);
-            self.step = step as usize;
+        if saved.len() == 4 * length + 1 {
+            let part = |i: usize| row(saved[i * length..][..length].to_vec(), &self.device);
+            [self.values, self.momentum, self.variance, self.average] = std::array::from_fn(part);
+            self.step = saved[4 * length] as usize;
         }
     }
 
@@ -151,7 +144,7 @@ impl Fit {
         let gradient = gradient * (length + 1e-6).recip().mul_scalar(LONGEST).clamp_max(1.0);
         let step = self.step as f64;
         let warm = ((step + 1.0) / WARM_UP).min(1.0);
-        let rate = HEAD_RATE * warm * 0.5 * (1.0 + (PI * (step / self.steps as f64).min(1.0)).cos());
+        let rate = HEAD_RATE * warm * 0.5 * (1.0 + (PI * step / self.steps as f64).cos());
         let (b1, b2) = BETAS;
         self.momentum = self.momentum.clone() * b1 + gradient.clone() * (1.0 - b1);
         self.variance = self.variance.clone() * b2 + gradient.powi_scalar(2) * (1.0 - b2);
@@ -159,7 +152,7 @@ impl Fit {
         let change = self.momentum.clone() / corrected.0 / ((self.variance.clone() / corrected.1).sqrt() + 1e-8);
         let rates = self.rates.clone() * rate;
         self.values = self.values.clone() * (-(rates.clone() * WEIGHT_DECAY) + 1.0) - rates * change;
-        let keep = ((1.0 + step) / (10.0 + step)).min(0.999);
+        let keep = (1.0 + step) / (10.0 + step);
         self.average = self.average.clone() * keep + self.values.clone() * (1.0 - keep);
         self.step += 1;
     }
@@ -180,7 +173,7 @@ impl Fit {
 pub fn train(
     weights: &Tensors,
     corpus: &Corpus,
-    (steps, seed, parts): (usize, u64, usize),
+    (steps, parts): (usize, usize),
     device: &Device,
     save: &Path,
     mut each: impl FnMut(usize, f32) -> bool,
@@ -192,11 +185,11 @@ pub fn train(
         let (batches, next) = mpsc::sync_channel(2);
         // Ends when nobody wants the next batch.
         scope.spawn(move || {
-            let batch = |step| corpus.batch(seed, step, step as f32 / steps as f32);
+            let batch = |step| corpus.batch(step, step as f32 / steps as f32);
             (from..steps).all(|step| batches.send(batch(step)).is_ok())
         });
         for batch in next {
-            device.seed(seed << 32 ^ fit.step as u64);
+            device.seed(fit.step as u64);
             let loss = fit.learn(&batch.sound, &batch.labels, &batch.weights, parts)?;
             let go_on = each(fit.step, loss);
             if !go_on || fit.step.is_multiple_of(SAVE_EVERY) || fit.step == steps {
@@ -240,22 +233,13 @@ pub fn calibrate(weights: &Tensors, around: &Surroundings, per_hour: f32, device
 }
 
 /// The lowest output, in steps of 0.01, that is reached at most `per_hour` times in an hour.
-/// What follows within two seconds is the same time.
 pub fn threshold(outputs: &[f32], hours: f32, per_hour: f32) -> f32 {
-    let apart = 2 * SECOND / FRAME;
     let mut steps: Vec<i32> = outputs.iter().map(|o| (o * 100.0).round_ties_even() as i32).collect();
     steps.sort_unstable_by(|a, b| b.cmp(a));
     steps.dedup();
     for step in &steps {
         let limit = *step as f32 / 100.0;
-        let (mut events, mut free) = (0, 0);
-        for (i, _) in outputs.iter().enumerate().filter(|(_, o)| **o >= limit) {
-            if i >= free {
-                events += 1;
-                free = i + apart;
-            }
-        }
-        if events as f32 / hours > per_hour {
+        if hits(outputs, limit).len() as f32 / hours > per_hour {
             return limit + 0.01;
         }
     }

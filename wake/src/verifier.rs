@@ -180,16 +180,14 @@ impl Verifier {
         // Weights in the order that is fastest take a second place in memory, for 10 ms per look.
         let session = || -> ort::Result<Session> { Session::builder()?.with_intra_threads(2)?.with_prepacking(false)?.commit_from_file(model) };
         let session = session().map_err(|e| e.to_string())?;
-        let (mean, scale, language, style);
-        {
-            let metadata = session.metadata().map_err(|e| e.to_string())?;
+        let known = || {
+            let metadata = session.metadata().ok()?;
             let numbers = |key: &str| -> Option<Vec<f32>> { metadata.custom(key)?.split(',').map(|n| n.trim().parse().ok()).collect() };
             let number = |key: &str| metadata.custom(key)?.parse::<i32>().ok();
-            language = number(&format!("lang_{}", languages::base(&word.language)));
-            let known = numbers("neg_mean").zip(numbers("inv_stddev")).zip(number("without_itn"));
-            ((mean, scale), style) = known.filter(|((m, s), _)| m.len() == MELS * STACKED && s.len() == m.len()).ok_or("not a SenseVoice model")?;
-        }
-        let Some(language) = language else { return Ok(None) };
+            let language = number(&format!("lang_{}", languages::base(&word.language)))?;
+            Some((numbers("neg_mean")?, numbers("inv_stddev")?, language, number("without_itn")?))
+        };
+        let (mean, scale, language, style) = known().ok_or("not a SenseVoice model")?;
         let mut verifier = Self { session, fbank: Fbank::new(), mean, scale, language, style, word: spelling, near };
         // The first look is slow.
         verifier.margin(&[0.0; WINDOW], WINDOW - TAIL)?;
@@ -201,7 +199,7 @@ impl Verifier {
         let peak = audio.iter().fold(0.0f32, |p, s| p.max(s.abs())) + 1e-6;
         let audio: Vec<f32> = audio.iter().map(|s| s / peak * 0.5 * 32768.0).collect();
         let frames = self.fbank.compute(&audio);
-        let Some(last) = frames.len().checked_sub(1) else { return Vec::new() };
+        let last = frames.len() - 1;
         // Three more frames at the start, and as many at the end as the last step needs.
         let padded = frames.len() + STACKED / 2 + STEP;
         let steps = (padded - STACKED) / STEP + 1;
@@ -215,10 +213,7 @@ impl Verifier {
         let end = (hit + TAIL).min(audio.len());
         // Counted from where the end should be: a recording can end too early.
         let start = (hit + TAIL).saturating_sub(WINDOW);
-        let features = self.features(&audio[start.min(end)..end]);
-        if features.is_empty() {
-            return Err("no sound".into());
-        }
+        let features = self.features(&audio[start..end]);
         let Self { word, near, .. } = self;
         let compare = |logits: &mut [f32], tokens: usize| {
             // Relative to the best token of each frame, so that no path is better than what is heard.

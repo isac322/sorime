@@ -1,6 +1,6 @@
 //! Realtime speech to text of ElevenLabs.
 
-use super::{Event, Protocol, Query, Request, base64, endpoint, json, string};
+use super::{Event, Protocol, Query, Request, Utterance, base64, endpoint, header, json, string};
 use crate::config::Session;
 use serde_json::{Value, json};
 use tokio_tungstenite::tungstenite::Message;
@@ -45,8 +45,7 @@ impl Protocol for ElevenLabs {
             characters <= MAX_TERMS
         };
         query.add_all("keyterms", session.words.iter().take_while(fits));
-        let headers = if key.is_empty() { vec![] } else { vec![("xi-api-key", key.to_owned())] };
-        Request { url: endpoint(&session.base_url, "/v1/speech-to-text/realtime", &query), headers }
+        Request { url: endpoint(&session.base_url, "/v1/speech-to-text/realtime", &query), header: header("xi-api-key", "", key) }
     }
 
     fn audio(&mut self, data: &[u8]) -> Vec<Message> {
@@ -68,10 +67,7 @@ impl Protocol for ElevenLabs {
             "session_started" => vec![Event::Ready],
             "partial_transcript" if text.is_empty() => vec![],
             "partial_transcript" => vec![Event::Interim(text)],
-            "committed_transcript" => {
-                let text = Some(Event::Final(text)).filter(|t| *t != Event::Final(String::new()));
-                text.into_iter().chain(self.finished.then_some(Event::Done)).collect()
-            }
+            "committed_transcript" => Utterance(text).take().into_iter().chain(self.finished.then_some(Event::Done)).collect(),
             // Answers to a commit without speech.
             "insufficient_audio_activity" | "commit_throttled" => self.finished.then_some(Event::Done).into_iter().collect(),
             "auth_error" | "quota_exceeded" | "unaccepted_terms" | "input_error" | "invalid_request" => vec![Event::Refused(error())],

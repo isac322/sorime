@@ -1,6 +1,6 @@
 //! Real-time transcription of Soniox.
 
-use super::{Event, Protocol, Query, Request, Utterance, bearer, endpoint, json, string};
+use super::{Event, Protocol, Query, Request, Utterance, endpoint, header, json, string};
 use crate::config::Session;
 use serde_json::{Value, json};
 use std::time::Duration;
@@ -46,7 +46,7 @@ impl Soniox {
 impl Protocol for Soniox {
     fn request(&self, session: &Session, key: &str) -> Request {
         let url = endpoint(&session.base_url, "/transcribe-websocket", &Query::default());
-        Request { url, headers: bearer("Bearer", key) }
+        Request { url, header: header("authorization", "Bearer ", key) }
     }
 
     /// The server allows 5 hours.

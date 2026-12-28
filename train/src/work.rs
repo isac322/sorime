@@ -35,7 +35,7 @@ impl Work {
 
     /// The training so far.
     pub fn learned(&self) -> PathBuf {
-        self.dir.join("learned.safetensors")
+        self.dir.join("learned")
     }
 
     /// The model before it is measured.

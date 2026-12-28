@@ -13,7 +13,7 @@ breach() { # invariant, explanation, places
 never() {
     local number=$1 why=$2 pattern=$3 found
     shift 3
-    found=$(git grep --untracked -nIP -e "$pattern" -- "$@" ':!tests/check.sh') && breach "$number" "$why" "$found"
+    found=$(git grep --untracked -nIP -e "$pattern" -- "$@") && breach "$number" "$why" "$found"
 }
 
 never 2 'words of one script only; use text.rs' 'is_ascii_alpha|is_ascii_punct|eq_ignore_ascii_case' 'dictate/src/*.rs' 'local/src/*.rs' 'proxy/src/*.rs'
@@ -52,7 +52,7 @@ done
 work=$(mktemp -d)
 trap 'rm -rf "$work"' EXIT
 make -s pot POT="$work/new.pot"
-strings() { msgcat --no-location --sort-output "$1" | grep -v '^"POT-Creation-Date'; }
+strings() { msgcat --sort-output "$1" | grep -v '^"POT-Creation-Date'; }
 diff <(strings po/sorime.pot) <(strings "$work/new.pot") >"$work/diff" || breach 16 'run `make po`' "$(cat "$work/diff")"
 for catalog in po/*.po; do
     missing=$(msgattrib --untranslated "$catalog"; msgattrib --only-fuzzy "$catalog")

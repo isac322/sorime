@@ -18,7 +18,6 @@ ColumnLayout {
         Backend.changeSetting(modelData.key, JSON.stringify(value));
     }
 
-    Layout.fillWidth: true
     spacing: 0
 
     FormCard.FormDelegateSeparator {

@@ -2,11 +2,11 @@
 //! that a training that was stopped goes on exactly as it would have.
 use crate::{
     augment::{Recipe, Surroundings},
-    net::FRAME,
     sound::{SECOND, peak, to_f32},
 };
 use rand::{RngExt, SeedableRng, rngs::StdRng};
 use rayon::prelude::*;
+use sorime_wake::CHUNK as FRAME;
 
 /// Samples of a clip that the network hears, and how many of its last frames are scored.
 pub const WINDOW: usize = 32 * FRAME;
@@ -51,10 +51,6 @@ pub struct Batch {
     pub weights: Vec<f32>,
 }
 
-fn random(seed: u64, step: usize, row: usize) -> StdRng {
-    StdRng::seed_from_u64(seed << 48 ^ (step as u64) << 16 ^ row as u64)
-}
-
 /// Faster or slower by up to a fifth, in seven of ten clips.
 fn change_speed(rng: &mut StdRng, sound: Vec<f32>, end: usize) -> (Vec<f32>, usize) {
     if !rng.random_bool(0.7) || sound.is_empty() {
@@ -89,7 +85,7 @@ impl Corpus {
     /// Half of the clips are in the middle of talking.
     fn say(&self, rng: &mut StdRng, clip: &Clip) -> (Vec<f32>, usize) {
         let sound = to_f32(&clip.sound);
-        if rng.random_bool(0.5) || self.talk.is_empty() {
+        if rng.random_bool(0.5) {
             return change_speed(rng, sound, clip.end);
         }
         let talk = &self.talk[rng.random_range(0..self.talk.len())];
@@ -118,7 +114,7 @@ impl Corpus {
                 (place(&sound, end, at), Some(at as usize))
             }
             WORD..SPEECH_FROM => {
-                let other = self.others.is_empty() || !self.talk.is_empty() && rng.random_bool(OTHER_SPEECH);
+                let other = self.others.is_empty() || rng.random_bool(OTHER_SPEECH);
                 let (sound, end) = if other {
                     let talk = to_f32(&self.talk[rng.random_range(0..self.talk.len())]);
                     let end = talk.len();
@@ -135,11 +131,11 @@ impl Corpus {
     }
 
     /// `progress` is the finished part of the training.
-    pub fn batch(&self, seed: u64, step: usize, progress: f32) -> Batch {
+    pub fn batch(&self, step: usize, progress: f32) -> Batch {
         let rows: Vec<_> = (0..CLIPS)
             .into_par_iter()
             .map(|row| {
-                let mut rng = random(seed, step, row);
+                let mut rng = StdRng::seed_from_u64((step as u64) << 16 ^ row as u64);
                 let (sound, word) = self.clip(&mut rng, row);
                 let recipe = Recipe::new(&mut rng, &self.around, WINDOW, row >= CLIPS - NOISE);
                 (recipe.apply(sound, &self.around.rooms), word)

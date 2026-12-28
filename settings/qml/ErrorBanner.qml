@@ -5,6 +5,6 @@ import sorime
 Kirigami.InlineMessage {
     position: Kirigami.InlineMessage.Position.Header
     type: Kirigami.MessageType.Error
-    text: Backend.error
+    text: Backend.error || Voice.error
     visible: text !== ""
 }

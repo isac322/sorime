@@ -31,7 +31,7 @@ def activate(app):
     window.present()
 
 
-views = [Gtk.TextView(vexpand=True) for _ in range(2)] if Gtk.init_check() else []
+views = [Gtk.TextView(vexpand=True) for _ in range(2)]
 app = Gtk.Application(application_id=f"sorime.e2e.{sys.argv[1]}")
 app.connect("activate", activate)
 app.run([])

@@ -37,7 +37,7 @@ pub enum Event {
 
 pub struct Request {
     pub url: String,
-    pub headers: Vec<(&'static str, String)>,
+    pub header: Option<(&'static str, String)>,
 }
 
 pub trait Protocol: Send {
@@ -134,8 +134,8 @@ impl Query {
 }
 
 /// Without a key the header is left out, for servers of the user.
-fn bearer(scheme: &str, key: &str) -> Vec<(&'static str, String)> {
-    if key.is_empty() { Vec::new() } else { vec![("authorization", format!("{scheme} {key}"))] }
+fn header(name: &'static str, scheme: &str, key: &str) -> Option<(&'static str, String)> {
+    (!key.is_empty()).then(|| (name, format!("{scheme}{key}")))
 }
 
 fn json(value: Value) -> Message {
@@ -156,13 +156,13 @@ fn string<'a>(value: &'a Value, key: &str) -> &'a str {
 struct Utterance(String);
 
 impl Utterance {
-    /// Pieces of services that report whole words without spaces around them.
-    fn push(&mut self, piece: &str) {
-        self.0 = self.with(piece);
-    }
-
-    fn with(&self, piece: &str) -> String {
-        text::join([self.0.as_str(), piece])
+    /// The next piece of a service that reports whole words without spaces around them.
+    fn hear(&mut self, piece: &str, is_final: bool) -> Vec<Event> {
+        let shown = text::join([self.0.as_str(), piece]);
+        if is_final {
+            self.0.clone_from(&shown);
+        }
+        if shown.is_empty() { vec![] } else { vec![Event::Interim(shown)] }
     }
 
     fn take(&mut self) -> Option<Event> {
@@ -177,7 +177,7 @@ mod tests {
     use crate::config::Config;
     use serde_json::json;
 
-    pub fn session(text: &str) -> Session {
+    fn session(text: &str) -> Session {
         toml::from_str::<Config>(text).unwrap().session().unwrap()
     }
 
@@ -279,7 +279,7 @@ mod tests {
         let s = session("provider = \"deepgram\"\nlanguages = [\"ko-KR\", \"yue-Hant-HK\"]");
         let mut p = new(&s).unwrap();
         let request = p.request(&s, "k");
-        assert_eq!(request.headers, [("authorization", "Token k".to_owned())]);
+        assert_eq!(request.header, Some(("authorization", "Token k".to_owned())));
         assert!(request.url.contains("/v1/listen?") && request.url.contains("language_hint=ko&language_hint=zh-HK"));
         let mut result = |text: &str, is_final: bool, speech_final: bool| {
             let channel = json!({ "alternatives": [{ "transcript": text }] });
@@ -412,7 +412,7 @@ mod tests {
     fn inv13_a_server_without_a_key_gets_no_header() {
         for id in ["openai", "xai", "deepgram", "soniox", "mistral", "gemini", "elevenlabs"] {
             let s = session(&format!("provider = \"{id}\""));
-            assert!(new(&s).unwrap().request(&s, "").headers.is_empty(), "{id}");
+            assert!(new(&s).unwrap().request(&s, "").header.is_none(), "{id}");
         }
     }
 }

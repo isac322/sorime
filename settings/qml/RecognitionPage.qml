@@ -11,7 +11,7 @@ FormCard.FormCardPage {
     title: Backend.tr("Recognition")
     header: ErrorBanner {}
 
-    readonly property var providers: Backend.providers === "" ? [] : JSON.parse(Backend.providers)
+    readonly property var providers: JSON.parse(Backend.providers())
     readonly property var provider: providers.find(p => p.id === Backend.provider) ?? { id: "", name: "", baseUrl: "", keyPage: "", models: [], local: false }
     readonly property var settings: Backend.settings === "" ? [] : JSON.parse(Backend.settings)
 
@@ -74,7 +74,6 @@ FormCard.FormCardPage {
         Kirigami.InlineMessage {
             Layout.fillWidth: true
             Layout.margins: Kirigami.Units.largeSpacing
-            type: Kirigami.MessageType.Information
             text: Backend.liveModel ? Backend.tr("Sorime does not know this model. It may ignore or refuse some of the settings and languages.") : Backend.tr("This model writes nothing while you speak. Text appears after each pause.")
             visible: page.provider.id !== "" && !(Backend.knownModel && Backend.liveModel)
         }
@@ -180,7 +179,7 @@ FormCard.FormCardPage {
             text: Backend.testing ? Backend.tr("Testing...") : page.provider.local ? Backend.tr("Test the model") : Backend.tr("Test connection")
             description: page.provider.local ? Backend.tr("The first start on a graphics card takes longer.") : Backend.tr("Checks that the server accepts these settings.")
             icon.name: page.provider.local ? "run-build" : "network-connect"
-            enabled: !Backend.testing && (Backend.modelReady || !page.provider.local)
+            enabled: !Backend.testing && Backend.modelReady
             onClicked: {
                 // Text fields are saved when they lose the focus.
                 forceActiveFocus();

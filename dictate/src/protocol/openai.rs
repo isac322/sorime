@@ -1,6 +1,6 @@
 //! OpenAI Realtime API in transcription mode. The models do not find pauses, so this side does.
 
-use super::{Event, Protocol, Query, Request, base64, bearer, endpoint, json, string};
+use super::{Event, Protocol, Query, Request, base64, endpoint, header, json, string};
 use crate::{
     config::Session,
     text,
@@ -19,8 +19,6 @@ struct Turn {
 pub struct OpenAi {
     input: Value,
     pauses: Pauses,
-    /// There was speech since the last commit.
-    speech: bool,
     /// Commits whose final text is still to come.
     open_commits: usize,
     /// Turns without delivered final text, in order of speech.
@@ -61,12 +59,10 @@ impl OpenAi {
             input["noise_reduction"] = json!({ "type": kind });
         }
         let silence = session.integer("silence_ms").unwrap_or(700) as usize;
-        let (speech, open_commits, turns, finished) = (false, 0, VecDeque::new(), false);
-        Self { input, pauses: Pauses::new(silence), speech, open_commits, turns, finished }
+        Self { input, pauses: Pauses::new(silence), open_commits: 0, turns: VecDeque::new(), finished: false }
     }
 
     fn commit(&mut self) -> Message {
-        self.speech = false;
         self.open_commits += 1;
         json(json!({ "type": "input_audio_buffer.commit" }))
     }
@@ -113,7 +109,7 @@ impl Protocol for OpenAi {
     fn request(&self, session: &Session, key: &str) -> Request {
         let mut query = Query::default();
         query.add("intent", "transcription");
-        Request { url: endpoint(&session.base_url, "/realtime", &query), headers: bearer("Bearer", key) }
+        Request { url: endpoint(&session.base_url, "/realtime", &query), header: header("authorization", "Bearer ", key) }
     }
 
     fn rate(&self) -> u32 {
@@ -122,9 +118,7 @@ impl Protocol for OpenAi {
 
     fn audio(&mut self, data: &[u8]) -> Vec<Message> {
         let mut messages = vec![json(json!({ "type": "input_audio_buffer.append", "audio": base64(data) }))];
-        let change = self.pauses.feed(for_pauses(data), |_| ());
-        self.speech |= self.pauses.speaking() || change != Change::None;
-        if change == Change::Ended {
+        if self.pauses.feed(for_pauses(data), |_| ()) == Change::Ended {
             messages.push(self.commit());
         }
         messages

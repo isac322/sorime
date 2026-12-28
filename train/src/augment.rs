@@ -1,44 +1,37 @@
 //! Makes clean speech sound as in real rooms and with real microphones. After `augment.py` of
 //! livekit-wakeword with the settings of its `robust_aug` and other talkers in 30 % of the clips.
-//! `Recipe` holds everything that is random, so that the arithmetic can be compared.
-use crate::sound::{Pool, SECOND, peak, power};
+//! `Recipe` holds everything that is random. The measuring chooses its own.
+use crate::{
+    resample::resample,
+    sound::{Pool, SECOND, peak, power, to_f32},
+};
 use rand::{RngExt, rngs::StdRng};
-use rand_distr::{Distribution, Normal, StandardNormal};
+use rand_distr::{Distribution, StandardNormal};
 use realfft::{RealFftPlanner, num_complex::Complex};
-use std::{f32::consts::PI, ops::Range, sync::Mutex};
+use std::{f32::consts::PI, ops::Range, sync::{LazyLock, Mutex}};
 
 /// Samples of the longest echo.
 const ROOM: usize = SECOND;
 
-static PLANS: Mutex<Option<RealFftPlanner<f32>>> = Mutex::new(None);
+static PLANS: LazyLock<Mutex<RealFftPlanner<f32>>> = LazyLock::new(|| Mutex::new(RealFftPlanner::new()));
 
-/// Changes the spectrum of the sound. `length` is that of the transform.
-fn filter(sound: &[f32], length: usize, change: impl FnOnce(&mut [Complex<f32>])) -> Vec<f32> {
-    let (forward, back) = {
-        let mut plans = PLANS.lock().expect("no panic while planning");
-        let plans = plans.get_or_insert_with(RealFftPlanner::new);
-        (plans.plan_fft_forward(length), plans.plan_fft_inverse(length))
-    };
+/// Of the sound with silence after it, `length` samples together.
+fn spectrum(sound: &[f32], length: usize) -> Vec<Complex<f32>> {
+    let forward = PLANS.lock().expect("no panic while planning").plan_fft_forward(length);
     let mut wave = sound.to_vec();
     wave.resize(length, 0.0);
     let mut spectrum = forward.make_output_vec();
     forward.process(&mut wave, &mut spectrum).expect("lengths fit");
-    change(&mut spectrum);
-    // Both are real numbers for a real signal.
-    spectrum[0].im = 0.0;
-    if length.is_multiple_of(2) {
-        spectrum[length / 2].im = 0.0;
-    }
-    back.process(&mut spectrum, &mut wave).expect("lengths fit");
-    wave.truncate(sound.len());
-    wave.iter_mut().for_each(|s| *s /= length as f32);
-    wave
+    spectrum
 }
 
-fn spectrum(sound: &[f32], length: usize) -> Vec<Complex<f32>> {
-    let mut found = Vec::new();
-    filter(sound, length, |s| found = s.to_vec());
-    found
+/// The `length` samples with this spectrum.
+fn wave(mut spectrum: Vec<Complex<f32>>, length: usize) -> Vec<f32> {
+    let back = PLANS.lock().expect("no panic while planning").plan_fft_inverse(length);
+    let mut wave = back.make_output_vec();
+    back.process(&mut spectrum, &mut wave).expect("lengths fit");
+    wave.iter_mut().for_each(|s| *s /= length as f32);
+    wave
 }
 
 /// Mean power of the louder half of the frames, so that silence around speech does not count.
@@ -51,8 +44,10 @@ fn active_power(sound: &[f32]) -> f32 {
 
 pub fn echo(sound: &[f32], room: &[f32]) -> Vec<f32> {
     let length = (sound.len() + room.len()).next_power_of_two();
-    let answer = spectrum(room, length);
-    let mut wet = filter(sound, length, |s| s.iter_mut().zip(&answer).for_each(|(s, a)| *s *= a));
+    let mut wet = spectrum(sound, length);
+    wet.iter_mut().zip(spectrum(room, length)).for_each(|(s, a)| *s *= a);
+    let mut wet = wave(wet, length);
+    wet.truncate(sound.len());
     let gain = (active_power(sound) / active_power(&wet)).sqrt();
     wet.iter_mut().for_each(|s| *s *= gain);
     wet
@@ -71,47 +66,22 @@ fn high_pass(corner: f32, hertz: f32) -> f32 {
     r / (1.0 + r * r).sqrt()
 }
 
-/// Between 16 and 8 kHz, with the filter of torchaudio.
-fn change_rate(sound: &[f32], down: usize, up: usize) -> Vec<f32> {
-    const ZEROS: f32 = 6.0;
-    let base = down.min(up) as f32 * 0.99;
-    let width = (ZEROS * down as f32 / base).ceil() as isize;
-    let filters: Vec<Vec<f32>> = (0..up)
-        .map(|phase| {
-            let weight = |i: isize| {
-                let t = ((i as f32 / down as f32 - phase as f32 / up as f32) * base).clamp(-ZEROS, ZEROS);
-                let window = (t * PI / ZEROS / 2.0).cos().powi(2);
-                let sinc = if t == 0.0 { 1.0 } else { (t * PI).sin() / (t * PI) };
-                sinc * window * base / down as f32
-            };
-            (-width..width + down as isize).map(weight).collect()
-        })
-        .collect();
-    let mut padded = vec![0.0; width as usize];
-    padded.extend_from_slice(sound);
-    padded.resize(padded.len() + width as usize + down, 0.0);
-    let length = (sound.len() * up).div_ceil(down);
-    let sample = |i: usize| filters[i % up].iter().zip(&padded[i / up * down..]).map(|(f, s)| f * s).sum();
-    (0..length).map(sample).collect()
-}
-
 /// 8 bits at 8 kHz.
 fn telephone(sound: &[f32]) -> Vec<f32> {
     const MU: f32 = 255.0;
-    let mut low = change_rate(sound, 2, 1);
+    let mut low = resample(sound, 16_000, 8_000);
     for s in &mut low {
         let q = s.signum() * (MU * s.abs().min(1.0)).ln_1p() / MU.ln_1p();
         let q = ((q + 1.0) / 2.0 * MU).round_ties_even() / MU * 2.0 - 1.0;
         *s = q.signum() * ((1.0 + MU).powf(q.abs()) - 1.0) / MU;
     }
-    let mut wide = change_rate(&low, 1, 2);
+    let mut wide = resample(&low, 8_000, 16_000);
     wide.truncate(sound.len());
     wide
 }
 
 /// What a strong compression leaves: `band` of the spectrum, in steps of `step` decibels, without
 /// what is `depth` decibels below the loudest.
-#[derive(Clone)]
 pub struct Compression {
     pub band: f32,
     pub step: f32,
@@ -139,8 +109,8 @@ fn compress(sound: &[f32], how: &Compression) -> Vec<f32> {
         *s = if (i as f32) < cutoff && level > floor { phase * 10f32.powf(level / 20.0) } else { Complex::default() };
     }
     let (mut out, mut weight) = (vec![0.0; sound.len()], vec![0.0; sound.len()]);
-    for (start, spectrum) in starts().zip(&frames) {
-        let wave = filter(&[0.0; SIZE], SIZE, |s| s.copy_from_slice(spectrum));
+    for (start, spectrum) in starts().zip(frames) {
+        let wave = wave(spectrum, SIZE);
         for ((i, s), w) in (start..).zip(wave).zip(&window) {
             if let Some(o) = usize::try_from(i).ok().and_then(|i| out.get_mut(i)) {
                 *o += s * w;
@@ -152,21 +122,19 @@ fn compress(sound: &[f32], how: &Compression) -> Vec<f32> {
     out
 }
 
-#[derive(Clone)]
 pub enum Codec {
     Telephone,
     Compressed(Compression),
 }
 
 /// Another sound and how many decibels it is below the speech.
-#[derive(Clone)]
 pub struct Other {
     pub sound: Vec<f32>,
     pub below: f32,
 }
 
 /// What happens to one clip.
-#[derive(Clone, Default)]
+#[derive(Default)]
 pub struct Recipe {
     /// The clip is replaced by the noise.
     pub only_noise: bool,
@@ -187,14 +155,14 @@ pub struct Recipe {
 /// What clips are mixed with.
 pub struct Surroundings {
     pub rooms: Vec<Vec<f32>>,
-    pub noise: Pool<i16>,
-    pub speech: Pool<i16>,
+    pub noise: Pool,
+    pub speech: Pool,
 }
 
 const TALKER_RMS: f32 = 0.1;
 
 fn equally_loud(sound: &[i16]) -> Vec<f32> {
-    let mut sound = crate::sound::to_f32(sound);
+    let mut sound = to_f32(sound);
     let rms = power(&sound).sqrt() + 1e-6;
     sound.iter_mut().for_each(|s| *s *= TALKER_RMS / rms);
     sound
@@ -204,7 +172,7 @@ impl Recipe {
     pub fn new(rng: &mut StdRng, around: &Surroundings, length: usize, only_noise: bool) -> Self {
         let noise = (rng.random_bool(0.85) || only_noise).then(|| {
             let babble = rng.random_bool(0.15);
-            let sound = if babble { equally_loud(around.speech.piece(rng, length)) } else { crate::sound::to_f32(around.noise.piece(rng, length)) };
+            let sound = if babble { equally_loud(around.speech.piece(rng, length)) } else { to_f32(around.noise.piece(rng, length)) };
             Other { sound, below: rng.random_range(-5.0..25.0) }
         });
         let talkers = if !only_noise && rng.random_bool(0.3) { rng.random_range(2..=4) } else { 0 };
@@ -255,19 +223,19 @@ impl Recipe {
         }
         if self.equalizer.is_some() || self.band.is_some() || self.high_pass.is_some() {
             let step = SECOND as f32 / sound.len() as f32;
-            sound = filter(&sound, sound.len(), |spectrum| {
-                let last = (spectrum.len() - 1) as f32;
-                for (i, s) in spectrum.iter_mut().enumerate() {
-                    let hertz = i as f32 * step;
-                    let mut gain = self.high_pass.map_or(1.0, |corner| high_pass(corner, hertz));
-                    if self.band.as_ref().is_some_and(|b| hertz < b.start || hertz > b.end) {
-                        gain = 0.0;
-                    } else if let Some(decibels) = &self.equalizer {
-                        gain *= equalizer(decibels, i as f32 / last);
-                    }
-                    *s *= gain;
+            let mut spectrum = spectrum(&sound, sound.len());
+            let last = (spectrum.len() - 1) as f32;
+            for (i, s) in spectrum.iter_mut().enumerate() {
+                let hertz = i as f32 * step;
+                let mut gain = self.high_pass.map_or(1.0, |corner| high_pass(corner, hertz));
+                if self.band.as_ref().is_some_and(|b| hertz < b.start || hertz > b.end) {
+                    gain = 0.0;
+                } else if let Some(decibels) = &self.equalizer {
+                    gain *= equalizer(decibels, i as f32 / last);
                 }
-            });
+                *s *= gain;
+            }
+            sound = wave(spectrum, sound.len());
         }
         let gain = 10f32.powf(self.level / 20.0) / (peak(&sound) + 1e-6);
         sound.iter_mut().for_each(|s| *s *= gain);
@@ -288,9 +256,9 @@ impl Recipe {
 /// How a made-up room answers a click: the direct sound, a few early reflections, and an echo that
 /// fades. Reverberation and distance are spread like those of the MIT survey of everyday rooms.
 pub fn room(rng: &mut StdRng) -> Vec<f32> {
-    let normal = |rng: &mut StdRng, mean, deviation| Normal::new(mean, deviation).expect("a valid deviation").sample(rng);
-    let fade: f32 = normal(rng, -1.4f32, 0.8).exp().clamp(0.05, 1.2);
-    let direct_to_echo = normal(rng, 8.0f32, 5.0).clamp(-3.0, 20.0);
+    let normal = |rng: &mut StdRng, mean, deviation| mean + deviation * Distribution::<f32>::sample(&StandardNormal, rng);
+    let fade = normal(rng, -1.4, 0.8).exp().clamp(0.05, 1.2);
+    let direct_to_echo = normal(rng, 8.0, 5.0).clamp(-3.0, 20.0);
     let gap = rng.random_range(0.001..0.006) * SECOND as f32;
     // Walls take more of the high tones with each reflection.
     let dullness: f32 = rng.random_range(0.2..0.7);

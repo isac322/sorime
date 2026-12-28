@@ -1,11 +1,12 @@
 //! A dictation that a wake word started: `sorime --stdin`, and the sound for it.
 use sorime::{
+    config,
     vad::{Change, Pauses},
     wake::RATE,
 };
 use std::{
-    env, fs, io,
-    path::{Path, PathBuf},
+    fs, io,
+    path::Path,
     process::Stdio,
 };
 use tokio::{
@@ -76,7 +77,7 @@ impl Dictation {
 /// Whether some dictation runs. It must not take the lock to find out: a dictation that starts in
 /// this moment would take it for another one.
 pub fn is_running() -> bool {
-    let path = PathBuf::from(env::var_os("XDG_RUNTIME_DIR").unwrap_or_default()).join("sorime.pid");
+    let path = config::runtime_file("sorime.pid");
     let Some(pid) = fs::read_to_string(path).ok().and_then(|pid| pid.trim().parse::<u32>().ok()) else { return false };
     // The file of a killed one still has its number.
     fs::read_to_string(format!("/proc/{pid}/comm")).is_ok_and(|name| name.trim_end() == "sorime")

@@ -22,7 +22,6 @@ pub fn init() {
     let dir = dir.and_then(|d| CString::new(d.as_os_str().as_bytes()).ok());
     // SAFETY: all strings are NUL-terminated and copied by the C library.
     unsafe {
-        libc::setlocale(libc::LC_CTYPE, c"".as_ptr());
         libc::setlocale(libc::LC_MESSAGES, c"".as_ptr());
         if let Some(dir) = dir {
             bindtextdomain(DOMAIN.as_ptr(), dir.as_ptr());

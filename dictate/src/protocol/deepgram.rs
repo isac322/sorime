@@ -1,6 +1,6 @@
 //! Deepgram: Nova, which reports pauses, and Flux, which reports turns.
 
-use super::{Event, Protocol, Query, Request, Utterance, bearer, endpoint, json, string};
+use super::{Event, Protocol, Query, Request, Utterance, endpoint, header, json, string};
 use crate::{config::Session, languages};
 use serde_json::{Value, json};
 use tokio_tungstenite::tungstenite::Message;
@@ -49,7 +49,7 @@ impl Protocol for Deepgram {
         }
         query.add_all("keyterm", &session.words);
         let path = if self.flux { "/v2/listen" } else { "/v1/listen" };
-        Request { url: endpoint(&session.base_url, path, &query), headers: bearer("Token", key) }
+        Request { url: endpoint(&session.base_url, path, &query), header: header("authorization", "Token ", key) }
     }
 
     fn ready_when_open(&self) -> bool {
@@ -71,14 +71,8 @@ impl Protocol for Deepgram {
             "Connected" => vec![Event::Ready],
             "Results" => {
                 let text = string(&message["channel"]["alternatives"][0], "transcript");
-                let shown = self.locked.with(text);
-                if is("is_final") {
-                    self.locked.push(text);
-                }
-                if is("speech_final") {
-                    return self.locked.take().into_iter().collect();
-                }
-                if shown.is_empty() { vec![] } else { vec![Event::Interim(shown)] }
+                let shown = self.locked.hear(text, is("is_final"));
+                if is("speech_final") { self.locked.take().into_iter().collect() } else { shown }
             }
             // Contains the whole turn.
             "TurnInfo" => {

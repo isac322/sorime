@@ -8,7 +8,7 @@ msgid ""
 msgstr ""
 "Project-Id-Version: sorime\n"
 "Report-Msgid-Bugs-To: \n"
-"POT-Creation-Date: 2026-12-27 22:16+0900\n"
+"POT-Creation-Date: 2026-12-28 15:23+0900\n"
 "PO-Revision-Date: YEAR-MO-DA HO:MI+ZONE\n"
 "Last-Translator: FULL NAME <EMAIL@ADDRESS>\n"
 "Language-Team: LANGUAGE <LL@li.org>\n"
@@ -312,7 +312,7 @@ msgid ""
 msgstr ""
 
 #, rust-format
-msgid "Could not connect. {}"
+msgid "Could not start it: {}"
 msgstr ""
 
 msgid ""
@@ -325,10 +325,6 @@ msgstr ""
 
 #, rust-format
 msgid "Could not connect dictation: {}"
-msgstr ""
-
-#, rust-format
-msgid "Could not start it: {}"
 msgstr ""
 
 msgid ""
@@ -353,12 +349,12 @@ msgstr ""
 msgid "There are too few recordings of the word. Record it more often."
 msgstr ""
 
+msgid "No wake word can be trained in this language."
+msgstr ""
+
 msgid ""
 "The graphics card has too little free memory. Close other programs that use "
 "it, and start the training again to continue."
-msgstr ""
-
-msgid "No wake word can be trained in this language."
 msgstr ""
 
 msgid "Another wake word is being trained. Wait until it is finished."
@@ -949,9 +945,6 @@ msgid "Continue the training"
 msgstr ""
 
 msgid "Start the training"
-msgstr ""
-
-msgid "Another word is being trained. This one can start after it."
 msgstr ""
 
 msgid "Say “%1” a few times"

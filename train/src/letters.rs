@@ -17,7 +17,7 @@ pub struct Letters {
     ids: HashMap<char, usize>,
 }
 
-/// How likely each letter is in each frame, as logarithms.
+/// How likely each letter is in each frame, as logarithms that are only comparable within the frame.
 pub struct Heard {
     frames: Vec<f32>,
     letters: usize,
@@ -52,14 +52,7 @@ impl Letters {
         let mut run = || -> ort::Result<Heard> {
             let outputs = self.session.run(ort::inputs![TensorRef::from_array_view(([1, level.len()], level.as_slice()))?])?;
             let (shape, logits) = outputs[0].try_extract_tensor::<f32>()?;
-            let letters = shape[2] as usize;
-            let mut frames = logits.to_vec();
-            for frame in frames.chunks_exact_mut(letters) {
-                let top = frame.iter().copied().fold(f32::MIN, f32::max);
-                let all = top + frame.iter().map(|l| (l - top).exp()).sum::<f32>().ln();
-                frame.iter_mut().for_each(|l| *l -= all);
-            }
-            Ok(Heard { frames, letters, samples: sound.len() })
+            Ok(Heard { frames: logits.to_vec(), letters: shape[2] as usize, samples: sound.len() })
         };
         run().map_err(|e| e.to_string())
     }

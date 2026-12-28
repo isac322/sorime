@@ -2,16 +2,16 @@
 
 use crate::{
     catalog::{COHERE, COHERE_NANO, QWEN, WHISPER},
-    config::Session,
+    config::{self, Session},
     i18n::{tr, trf},
     languages,
 };
 use serde::{Deserialize, Serialize};
 use sha2::{Digest, Sha256};
 use std::{
-    env, fs, io,
+    fs, io,
     io::{Read, Write},
-    path::{Path, PathBuf},
+    path::PathBuf,
 };
 
 /// Recognizes the wake word a second time. In two files.
@@ -36,7 +36,7 @@ pub struct Model {
 }
 
 /// GGUF files for transcribe.cpp, under the Apache 2.0 or MIT license.
-pub static MODELS: &[Model] = &[
+static MODELS: &[Model] = &[
     Model {
         id: COHERE,
         url: "https://huggingface.co/handy-computer/cohere-transcribe-2.0-gguf/resolve/main/cohere-transcribe-2.0-Q8_0.gguf",
@@ -83,14 +83,14 @@ pub static MODELS: &[Model] = &[
 ];
 
 /// What every training of a wake word needs. The voices come on top.
-pub static TRAINING: &[Model] = &[
-    // A detector that adapts to any phrase, by LiveKit. Apache 2.0.
+static TRAINING: &[Model] = &[
+    // A detector that adapts to any phrase, by LiveKit. Apache 2.0. Only the first of its two sizes.
     Model {
         id: ENCODER,
         url: "https://github.com/livekit/livekit-wakeword/releases/download/v2.0.0/encoders.tar.gz",
         file: "training/encoders.tar.gz",
-        bytes: 37_490_513,
-        sha256: "a13a83c34752f6e1c20c47f1b048c02217f6d147ee721ea101eb58e59d4922e7",
+        bytes: 20_500_000,
+        sha256: "3a3c3244a05381760b39a08277c21ab18759db96bdcdf94f38d0894318d949e1",
     },
     // Omnilingual ASR 300M by Meta, which finds the letters of a text in speech. Apache 2.0.
     Model {
@@ -235,8 +235,7 @@ pub fn model(id: &str) -> Option<&'static Model> {
 }
 
 pub fn data_dir() -> PathBuf {
-    let data = env::var_os("XDG_DATA_HOME").filter(|d| !d.is_empty()).map(PathBuf::from);
-    data.unwrap_or_else(|| PathBuf::from(env::var_os("HOME").unwrap_or_default()).join(".local/share")).join("sorime")
+    config::directory("XDG_DATA_HOME", ".local/share").join("sorime")
 }
 
 impl Model {
@@ -255,12 +254,9 @@ impl Model {
 
     /// Continues an interrupted download. `progress` gets the number of bytes so far and returns
     /// whether to go on.
-    pub fn download(&self, progress: impl FnMut(u64) -> bool) -> Result<(), String> {
-        self.download_from(self.url, &self.path(), progress)
-    }
-
-    fn download_from(&self, url: &str, path: &Path, mut progress: impl FnMut(u64) -> bool) -> Result<(), String> {
+    pub fn download(&self, mut progress: impl FnMut(u64) -> bool) -> Result<(), String> {
         let error = |e: io::Error| e.to_string();
+        let path = self.path();
         let part = path.with_extension("part");
         fs::create_dir_all(path.parent().expect("a file is in a directory")).map_err(error)?;
         let mut file = fs::OpenOptions::new().read(true).append(true).create(true).open(&part).map_err(error)?;
@@ -275,7 +271,7 @@ impl Model {
             size += n as u64;
         }
         if size < self.bytes {
-            let response = ureq::get(url).header("range", format!("bytes={size}-{}", self.bytes - 1)).call().map_err(|e| e.to_string())?;
+            let response = ureq::get(self.url).header("range", format!("bytes={size}-{}", self.bytes - 1)).call().map_err(|e| e.to_string())?;
             if size > 0 && response.status() != 206 {
                 // The server sends the whole file.
                 file.set_len(0).map_err(error)?;
@@ -376,23 +372,24 @@ mod tests {
 
     #[test]
     fn download_continues_and_checks() {
-        let dir = env::temp_dir().join(format!("sorime-models-{}", std::process::id()));
+        let dir = std::env::temp_dir().join(format!("sorime-models-{}", std::process::id()));
         let path = dir.join("m.gguf");
         let sha256 = "b94d27b9934d3e08a52e52d7da7dabfac484efe37a5380ee9088f7ace2efcde9";
-        let model = Model { id: "", url: "", file: "", bytes: 11, sha256 };
-        assert!(model.download_from(&server(), &path, |_| false).is_err(), "stopped by the user");
+        // An absolute path replaces the data directory.
+        let file: &str = path.to_str().unwrap().to_owned().leak();
+        let model = |bytes, sha256| Model { id: "", url: server().leak(), file, bytes, sha256 };
+        assert!(model(11, sha256).download(|_| false).is_err(), "stopped by the user");
         fs::write(path.with_extension("part"), "hello ").unwrap();
         let mut sizes = Vec::new();
-        model.download_from(&server(), &path, |n| (sizes.push(n), true).1).unwrap();
+        model(11, sha256).download(|n| (sizes.push(n), true).1).unwrap();
         assert_eq!((fs::read_to_string(&path).unwrap().as_str(), sizes.last()), ("hello world", Some(&11)));
 
         fs::write(path.with_extension("part"), "jello ").unwrap();
-        assert!(model.download_from(&server(), &path, |_| true).is_err());
+        assert!(model(11, sha256).download(|_| true).is_err());
         assert!(!path.with_extension("part").exists(), "a damaged file must not be continued");
 
         let sha256 = "2cf24dba5fb0a30e26e83b2ac5b9e29e1b161e5c1fa7425e73043362938b9824";
-        let start = Model { id: "", url: "", file: "", bytes: 5, sha256 };
-        start.download_from(&server(), &path, |_| true).unwrap();
+        model(5, sha256).download(|_| true).unwrap();
         assert_eq!(fs::read_to_string(&path).unwrap(), "hello", "a server without ranges sends more");
         fs::remove_dir_all(dir).unwrap();
     }

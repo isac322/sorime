@@ -12,7 +12,7 @@ publish.workspace = true
 futures-util = { version = "0.3.34", default-features = false }
 ksni = { version = "0.4", default-features = false, features = ["tokio"] }
 libc = "0.2"
-ort = { version = "=2.0.0-rc.13", default-features = false, features = ["std", "download-binaries", "tls-rustls", "api-17"] }
+ort = { version = "=2.0.0-rc.13", default-features = false, features = ["std", "download-binaries", "tls-rustls"] }
 rustfft = "6.4.1"
 sorime = { path = "../dictate" }
 tokio = { version = "1", features = ["rt", "macros", "process", "signal", "sync", "time", "io-util"] }

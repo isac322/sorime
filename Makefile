@@ -18,14 +18,8 @@ comma = ,
 XGETTEXT = xgettext --from-code=UTF-8 --keyword --keyword=tr --keyword=n --keyword=trf --package-name=sorime --no-location
 
 build:
-	cargo build --release --locked
-ifneq ($(LOCAL),none)
 	$(if $(EVERY_PROCESSOR),TRANSCRIBE_CMAKE_ARGS="-DGGML_CPU_ALL_VARIANTS=ON $$TRANSCRIBE_CMAKE_ARGS") \
-		cargo build --release --locked -p sorime-local --features "$(filter-out cpu,$(LOCAL)) $(if $(EVERY_PROCESSOR),every-processor)"
-ifneq ($(TRAIN),)
-	cargo build --release --locked -p sorime-train
-endif
-endif
+		cargo build --release --locked $(BINS:%=-p %) $(if $(filter none,$(LOCAL)),,--features "$(patsubst %,sorime-local/%,$(filter-out cpu,$(LOCAL)) $(if $(EVERY_PROCESSOR),every-processor))")
 
 install:
 	for b in $(BINS); do install -Dm755 target/release/$$b "$(DESTDIR)$(BINDIR)/$$b" || exit 1; done
@@ -72,13 +66,11 @@ pot:
 po: pot
 	for l in $(LANGUAGES); do msgmerge -q --update --backup=none --no-fuzzy-matching po/$$l.po $(POT) || exit 1; done
 
-SKIP = $(if $(filter none,$(LOCAL)),--exclude sorime-local) $(if $(TRAIN),,--exclude sorime-train)
-
 # The invariants, see INVARIANTS.md.
 check:
 	tests/check.sh
-	cargo clippy --release --locked --workspace $(SKIP) --all-targets -- -D warnings
-	cargo test --release --locked --workspace $(SKIP)
+	cargo clippy --release --locked --workspace --all-targets -- -D warnings
+	cargo test --release --locked --workspace
 
 e2e:
 	tests/e2e/run.sh

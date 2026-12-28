@@ -13,7 +13,8 @@ FormCard.FormCardPage {
         title: Backend.tr("Your words")
     }
     FormCard.FormCard {
-        InputRow {
+        RowLayout {
+            Layout.margins: Kirigami.Units.largeSpacing + Kirigami.Units.smallSpacing
             Controls.TextField {
                 id: word
                 Layout.fillWidth: true
@@ -66,7 +67,8 @@ FormCard.FormCardPage {
         title: Backend.tr("Replacements")
     }
     FormCard.FormCard {
-        InputRow {
+        RowLayout {
+            Layout.margins: Kirigami.Units.largeSpacing + Kirigami.Units.smallSpacing
             Controls.TextField {
                 id: from
                 Layout.fillWidth: true

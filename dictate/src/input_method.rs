@@ -6,7 +6,7 @@
 use crate::{config, i18n::trf};
 use std::{
     collections::HashSet,
-    env, fs, io,
+    env, fs, io, iter,
     path::{Path, PathBuf},
     process::Command,
 };
@@ -55,9 +55,8 @@ impl InputMethod {
 }
 
 fn data_dirs() -> Vec<PathBuf> {
-    let set = |name| env::var_os(name).filter(|v| !v.is_empty());
-    let home = set("XDG_DATA_HOME").map_or_else(|| PathBuf::from(env::var_os("HOME").unwrap_or_default()).join(".local/share"), PathBuf::from);
-    let system = set("XDG_DATA_DIRS").unwrap_or_else(|| "/usr/local/share:/usr/share".into());
+    let home = config::directory("XDG_DATA_HOME", ".local/share");
+    let system = env::var_os("XDG_DATA_DIRS").filter(|v| !v.is_empty()).unwrap_or_else(|| "/usr/local/share:/usr/share".into());
     [home].into_iter().chain(env::split_paths(&system)).map(|d| d.join("applications")).collect()
 }
 
@@ -134,16 +133,12 @@ fn running() -> Vec<String> {
 /// The input method in use before the proxy, as far as it can be told.
 pub fn detect(installed: &[InputMethod]) -> Option<&InputMethod> {
     let previous = fs::read_to_string(previous_path()).ok();
-    choose(installed, previous.as_deref(), || hints(|n| env::var(n).ok()).into_iter().chain(running()))
+    choose(installed, previous.as_deref(), hints(|n| env::var(n).ok()).into_iter().chain(iter::once_with(running).flatten()))
 }
 
-fn choose<'a, I: IntoIterator<Item = String>>(
-    installed: &'a [InputMethod],
-    previous: Option<&str>,
-    names: impl FnOnce() -> I,
-) -> Option<&'a InputMethod> {
+fn choose<'a>(installed: &'a [InputMethod], previous: Option<&str>, names: impl IntoIterator<Item = String>) -> Option<&'a InputMethod> {
     let previous = previous.and_then(|id| installed.iter().find(|m| m.id == id.trim()));
-    previous.or_else(|| names().into_iter().find_map(|n| installed.iter().find(|m| m.matches(&n)))).or_else(|| installed.first())
+    previous.or_else(|| names.into_iter().find_map(|n| installed.iter().find(|m| m.matches(&n)))).or_else(|| installed.first())
 }
 
 /// The chosen input method, or the detected one if none is chosen or the chosen one is gone.
@@ -154,8 +149,7 @@ pub fn select<'a>(installed: &'a [InputMethod], chosen: Option<&str>) -> Option<
 /// Asks a running proxy to start over with the input method that is configured now. KWin starts it
 /// again at once. Without a running proxy there is nothing to do.
 pub fn restart_proxy() -> io::Result<()> {
-    let socket = PathBuf::from(env::var_os("XDG_RUNTIME_DIR").unwrap_or_default()).join("sorime.sock");
-    match std::os::unix::net::UnixStream::connect(socket) {
+    match std::os::unix::net::UnixStream::connect(config::runtime_file("sorime.sock")) {
         Ok(mut stream) => {
             io::Write::write_all(&mut stream, b"R\n")?;
             // The proxy answers only to turn a client away.
@@ -188,13 +182,13 @@ mod tests {
     #[test]
     fn inv05_detection_order() {
         let all = methods(&[FCITX, KIME, IBUS]);
-        let pick = |previous, names: Vec<String>| choose(&all, previous, || names).unwrap().id.clone();
+        let pick = |previous, names: Vec<String>| choose(&all, previous, names).unwrap().id.clone();
         assert_eq!(pick(Some("kime.desktop\n"), vec!["fcitx".into()]), KIME);
         // The remembered one was uninstalled.
         assert_eq!(pick(Some("gone.desktop"), vec!["ibus".into(), "kime".into()]), IBUS);
         assert_eq!(pick(None, vec!["unknown".into(), "kime".into()]), KIME);
         assert_eq!(pick(None, vec![]), FCITX);
-        assert!(choose(&[], Some(KIME), || ["kime".to_owned()]).is_none());
+        assert!(choose(&[], Some(KIME), ["kime".to_owned()]).is_none());
     }
 
     #[test]

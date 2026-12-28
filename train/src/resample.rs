@@ -19,9 +19,6 @@ fn bessel(x: f64) -> f64 {
 
 /// Changes the sample rate of mono audio.
 pub fn resample(audio: &[f32], from: u32, to: u32) -> Vec<f32> {
-    if from == to || audio.is_empty() {
-        return audio.to_vec();
-    }
     let gcd = {
         let (mut a, mut b) = (from, to);
         while b != 0 {

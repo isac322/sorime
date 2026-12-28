@@ -2,13 +2,13 @@
 use crate::resample::resample;
 use parquet::{
     file::{reader::FileReader, serialized_reader::SerializedFileReader},
-    record::{Field, Row},
+    record::RowAccessor,
 };
 use rand::{RngExt, rngs::StdRng};
 use rayon::prelude::*;
 use sorime::{
     models::{Model, Speech},
-    reading,
+    reading, vad,
     wake::{RATE, Word},
 };
 use std::{
@@ -33,29 +33,26 @@ pub fn decode(bytes: Vec<u8>) -> Option<Vec<f32>> {
     let source = MediaSourceStream::new(Box::new(Cursor::new(bytes)), Default::default());
     let mut format = get_probe().probe(&Hint::new(), source, Default::default(), Default::default()).ok()?;
     let track = format.default_track(TrackType::Audio)?;
-    let (id, codec) = (track.id, track.codec_params.as_ref()?.audio()?.clone());
+    let codec = track.codec_params.as_ref()?.audio()?.clone();
     let mut decoder = get_codecs().make_audio_decoder(&codec, &Default::default()).ok()?;
     let (mut mono, mut piece, mut rate) = (Vec::new(), Vec::<f32>::new(), RATE);
     while let Ok(Some(packet)) = format.next_packet() {
-        if packet.track_id != id {
-            continue;
-        }
         match decoder.decode(&packet) {
             Ok(sound) => {
                 rate = sound.spec().rate();
-                let channels = sound.spec().channels().count();
                 sound.copy_to_vec_interleaved(&mut piece);
-                mono.extend(piece.chunks_exact(channels).map(|c| c.iter().sum::<f32>() / channels as f32));
+                mono.extend_from_slice(&piece);
             }
             Err(Error::DecodeError(_)) => {}
             Err(_) => break,
         }
     }
-    Some(if rate == RATE { mono } else { resample(&mono, rate, RATE) })
+    Some(resample(&mono, rate, RATE))
 }
 
+/// A recording of the user, as the settings window stores it: 16-bit samples after a header of 44 bytes.
 pub fn read(path: &Path) -> Option<Vec<f32>> {
-    decode(fs::read(path).ok()?)
+    Some(vad::samples(fs::read(path).ok()?.get(44..)?).map(|s| f32::from(s) / 32768.0).collect())
 }
 
 /// 16-bit samples need half of the memory.
@@ -109,27 +106,20 @@ pub fn utterances_without(speech: &Speech, word: &Word) -> Result<Vec<Vec<i16>>,
 }
 
 /// Everyday sounds, all equally loud and quiet enough that no peak is cut.
-pub fn noises(table: &Model) -> Result<Vec<Vec<f32>>, String> {
+pub fn noises(table: &Model) -> Result<Vec<Vec<i16>>, String> {
     let reader = SerializedFileReader::new(File::open(table.path()).map_err(|e| e.to_string())?).map_err(|e| e.to_string())?;
     let mut encoded = Vec::new();
     for row in reader.get_row_iter(None).map_err(|e| e.to_string())? {
-        encoded.extend(first_bytes(&row.map_err(|e| e.to_string())?));
+        let sound = row.and_then(|row| Ok(row.get_group(0)?.get_bytes(0)?.data().to_vec()));
+        encoded.push(sound.map_err(|e| e.to_string())?);
     }
     let loud = encoded.into_par_iter().filter_map(|bytes| {
         let mut sound = decode(bytes)?;
         let rms = power(&sound).sqrt();
         sound.iter_mut().for_each(|s| *s *= 0.02 / rms);
-        (rms > 1e-5).then_some(sound)
+        (rms > 1e-5).then(|| to_i16(&sound))
     });
     Ok(loud.collect())
-}
-
-fn first_bytes(row: &Row) -> Option<Vec<u8>> {
-    row.get_column_iter().find_map(|(_, field)| match field {
-        Field::Bytes(bytes) => Some(bytes.data().to_vec()),
-        Field::Group(group) => first_bytes(group),
-        _ => None,
-    })
 }
 
 pub fn power(sound: &[f32]) -> f32 {
@@ -137,10 +127,10 @@ pub fn power(sound: &[f32]) -> f32 {
 }
 
 /// Sound from which pieces are taken anywhere.
-pub struct Pool<T>(pub Vec<T>);
+pub struct Pool(pub Vec<i16>);
 
-impl<T: Copy> Pool<T> {
-    pub fn piece(&self, rng: &mut StdRng, length: usize) -> &[T] {
+impl Pool {
+    pub fn piece(&self, rng: &mut StdRng, length: usize) -> &[i16] {
         let start = rng.random_range(0..=self.0.len() - length);
         &self.0[start..start + length]
     }

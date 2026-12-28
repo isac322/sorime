@@ -1,6 +1,6 @@
 //! State behind the settings window. Every change is saved at once.
 
-use crate::shortcut;
+use crate::{shortcut, voice::sibling};
 use core::pin::Pin;
 use cxx_qt::{CxxQtType, Threading};
 use cxx_qt_lib::{QString, QStringList};
@@ -11,11 +11,9 @@ use sorime::{
     i18n::{self, trf},
     input_method, languages, models, secret,
 };
-use serde::Deserialize;
-use serde_json::json;
+use serde_json::{Value, json};
 use std::{
     collections::BTreeMap,
-    env,
     fmt::Display,
     process::Command,
     sync::{
@@ -32,12 +30,10 @@ pub mod qobject {
         type QString = cxx_qt_lib::QString;
         include!("cxx-qt-lib/qstringlist.h");
         type QStringList = cxx_qt_lib::QStringList;
-        include!("cxx-qt-lib/qlist.h");
-        type QList_i32 = cxx_qt_lib::QList<i32>;
 
-        include!("sorime-settings/keys.h");
-        #[cxx_name = "keyCodes"]
-        fn key_codes(text: &QString) -> QList_i32;
+        include!("sorime-settings/src/keys.h");
+        #[cxx_name = "keyCode"]
+        fn key_code(text: &QString) -> i32;
         #[cxx_name = "keyText"]
         fn key_text(code: i32) -> QString;
     }
@@ -47,7 +43,6 @@ pub mod qobject {
         #[qobject]
         #[qml_element]
         #[qml_singleton]
-        #[qproperty(QString, providers)]
         #[qproperty(QString, provider)]
         #[qproperty(QString, model)]
         #[qproperty(QString, base_url)]
@@ -94,6 +89,10 @@ pub mod qobject {
         /// Reads everything again that may have changed outside of this window.
         #[qinvokable]
         fn reload(self: Pin<&mut Self>);
+
+        /// JSON list of the catalog.
+        #[qinvokable]
+        fn providers(&self) -> QString;
 
         #[qinvokable]
         fn save(self: Pin<&mut Self>);
@@ -159,8 +158,6 @@ pub mod qobject {
 
 #[derive(Default)]
 pub struct BackendRust {
-    /// JSON list of the catalog.
-    providers: QString,
     provider: QString,
     /// These belong to the chosen provider.
     model: QString,
@@ -212,8 +209,6 @@ pub struct BackendRust {
     testing: bool,
     test_passed: bool,
     test_result: QString,
-    chosen_mode: Option<config::Mode>,
-    wake: config::Wake,
     /// The file was read. An unreadable file is never overwritten.
     loaded: bool,
 }
@@ -224,16 +219,6 @@ fn list(items: impl IntoIterator<Item = impl AsRef<str>>) -> QStringList {
 
 fn strings(list: &QStringList) -> Vec<String> {
     list.iter().map(ToString::to_string).collect()
-}
-
-fn providers() -> String {
-    let providers = PROVIDERS.iter().map(|p| {
-        json!({
-            "id": p.id, "name": i18n::tr(p.name), "baseUrl": p.base_url, "keyPage": p.key_page,
-            "models": p.models, "local": p.is_local(),
-        })
-    });
-    json!(providers.collect::<Vec<_>>()).to_string()
 }
 
 fn settings(provider: &catalog::Provider, model: &str, values: &toml::Table) -> String {
@@ -272,8 +257,6 @@ impl BackendRust {
         own.api_key_command = self.api_key_command.to_string().trim().into();
         providers.retain(|_, p| *p != ProviderConfig::default());
         Config {
-            mode: self.chosen_mode,
-            wake: self.wake.clone(),
             provider: self.provider.to_string(),
             languages: strings(&self.languages),
             source: Some(self.source.to_string()).filter(|s| !s.is_empty()),
@@ -288,24 +271,20 @@ impl BackendRust {
                 .map(|(from, to)| Replacement { from, to })
                 .collect(),
             providers,
+            ..Config::default()
         }
     }
 }
 
-#[derive(Deserialize)]
-struct Source {
-    name: String,
-    description: String,
-    /// Null unless the source records the output of a sink.
-    monitor_source: Option<String>,
-}
-
 /// Names and labels of the microphones.
 fn sources() -> Vec<(String, String)> {
-    let output = Command::new("pactl").args(["-f", "json", "list", "sources"]).env("LC_ALL", "C.UTF-8").output();
-    let sources: Vec<Source> = output.ok().and_then(|o| serde_json::from_slice(&o.stdout).ok()).unwrap_or_default();
-    let is_monitor = |s: &Source| s.name.ends_with(".monitor") || s.monitor_source.as_ref().is_some_and(|m| !m.is_empty());
-    sources.into_iter().filter(|s| !is_monitor(s)).map(|s| (s.name, s.description)).collect()
+    let output = Command::new("pw-dump").output();
+    let objects: Vec<Value> = output.ok().and_then(|o| serde_json::from_slice(&o.stdout).ok()).unwrap_or_default();
+    // Others are inside PipeWire.
+    let is_source = |p: &&Value| matches!(p["media.class"].as_str(), Some("Audio/Source" | "Audio/Source/Virtual" | "Audio/Duplex"));
+    let sources = objects.iter().map(|o| &o["info"]["props"]).filter(is_source);
+    let named = sources.filter_map(|p| Some((p["node.name"].as_str()?, p["node.description"].as_str())));
+    named.map(|(name, description)| (name.into(), description.unwrap_or(name).into())).collect()
 }
 
 fn block_on<T, E: Display>(work: impl Future<Output = Result<T, E>>) -> Result<T, String> {
@@ -316,12 +295,22 @@ fn block_on<T, E: Display>(work: impl Future<Output = Result<T, E>>) -> Result<T
 fn test(config: &Config) -> Result<(), String> {
     let session = config.session()?;
     let key = config.api_key()?;
-    block_on(connection::check(&session, &key))
+    block_on(connection::check(&session, &key)).map_err(|e| connection::failure(&session, &e))
 }
 
 impl qobject::Backend {
     fn tr(&self, text: &QString) -> QString {
         QString::from(&i18n::tr(&text.to_string()))
+    }
+
+    fn providers(&self) -> QString {
+        let providers = PROVIDERS.iter().map(|p| {
+            json!({
+                "id": p.id, "name": i18n::tr(p.name), "baseUrl": p.base_url, "keyPage": p.key_page,
+                "models": p.models, "local": p.is_local(),
+            })
+        });
+        QString::from(&json!(providers.collect::<Vec<_>>()).to_string())
     }
 
     fn reload(mut self: Pin<&mut Self>) {
@@ -338,10 +327,7 @@ impl qobject::Backend {
                 self.as_mut().set_vocabulary(list(&c.vocabulary));
                 self.as_mut().set_replacement_from(list(c.replacements.iter().map(|r| &r.from)));
                 self.as_mut().set_replacement_to(list(c.replacements.iter().map(|r| &r.to)));
-                self.as_mut().set_providers(QString::from(&providers()));
                 self.as_mut().set_offered_languages(list(languages::OFFERED));
-                self.as_mut().rust_mut().chosen_mode = c.mode;
-                self.as_mut().rust_mut().wake = c.wake;
                 self.as_mut().rust_mut().all = c.providers;
                 self.as_mut().show_provider(&c.provider);
             }
@@ -374,13 +360,10 @@ impl qobject::Backend {
         if !self.loaded {
             return;
         }
+        let path = config::path();
         // `Voice` changes these two in the same file.
-        if let Ok(c) = Config::load(&config::path()) {
-            let mut rust = self.as_mut().rust_mut();
-            (rust.chosen_mode, rust.wake) = (c.mode, c.wake);
-        }
-        let error = self.config().save(&config::path()).err();
-        let message = error.map_or_else(QString::default, |e| QString::from(&trf("Could not save: {}", e)));
+        let saved = Config::load(&path).and_then(|Config { mode, wake, .. }| Config { mode, wake, ..self.config() }.save(&path).map_err(|e| e.to_string()));
+        let message = saved.map_or_else(|e| QString::from(&trf("Could not save: {}", e)), |()| QString::default());
         self.as_mut().set_error(message);
         self.set_test_result(QString::default());
     }
@@ -400,7 +383,8 @@ impl qobject::Backend {
             self.set_error(QString::from(&trf("Unknown provider: {}", id)));
             return;
         };
-        let model = if own.model.is_empty() { provider.default_model(&strings(&self.languages)) } else { &own.model };
+        let chosen = strings(&self.languages);
+        let model = if own.model.is_empty() { provider.default_model(&chosen) } else { &own.model };
         let changed = self.provider.to_string() != provider.id;
         self.as_mut().set_provider(QString::from(provider.id));
         self.as_mut().set_base_url(QString::from(&own.base_url));
@@ -412,7 +396,8 @@ impl qobject::Backend {
         self.as_mut().set_known_model(provider.knows(model));
         self.as_mut().set_live_model(provider.is_live(model));
         self.as_mut().set_unlisted_languages(languages::is_unlisted(model));
-        self.as_mut().check_languages();
+        let count = languages::count(&chosen);
+        self.as_mut().set_missing_languages(list(chosen.iter().filter(|l| !languages::supports(model, l, count))));
         let file = models::model(model).filter(|_| provider.is_local());
         self.as_mut().set_model_bytes(file.map_or(0.0, |f| f.bytes as f64));
         self.as_mut().set_model_ready(file.is_none_or(|f| f.is_downloaded()));
@@ -420,13 +405,6 @@ impl qobject::Backend {
         if changed && !provider.is_local() {
             self.look_up_key(provider.id);
         }
-    }
-
-    fn check_languages(self: Pin<&mut Self>) {
-        let (model, chosen) = (self.model.to_string(), strings(&self.languages));
-        let count = languages::count(&chosen);
-        let missing = list(chosen.iter().filter(|l| !languages::supports(&model, l, count)));
-        self.set_missing_languages(missing);
     }
 
     /// The keyring may ask for its password, so the window does not wait for it.
@@ -503,7 +481,7 @@ impl qobject::Backend {
     }
 
     fn download_model(mut self: Pin<&mut Self>) {
-        let Some(model) = models::model(&self.model.to_string()).filter(|_| !self.downloading) else { return };
+        let Some(model) = models::model(&self.model.to_string()) else { return };
         // Another language must not replace a model that was downloaded.
         self.as_mut().choose_model();
         self.as_mut().save();
@@ -602,10 +580,10 @@ impl qobject::Backend {
     }
 
     fn set_language(mut self: Pin<&mut Self>, code: &QString, enabled: bool) {
-        let code = code.to_string().trim().to_owned();
+        let code = code.to_string();
         let mut languages = strings(&self.languages);
         languages.retain(|l| *l != code);
-        if enabled && !code.is_empty() {
+        if enabled {
             languages.push(code);
         }
         self.as_mut().set_languages(list(languages));
@@ -615,7 +593,7 @@ impl qobject::Backend {
     }
 
     fn change_shortcut(mut self: Pin<&mut Self>, keys: &QString) {
-        let code = qobject::key_codes(keys).get(0).copied().unwrap_or(0);
+        let code = qobject::key_code(keys);
         match block_on(shortcut::set(code)) {
             Ok(now) => {
                 let refused = now != code;
@@ -631,9 +609,6 @@ impl qobject::Backend {
     }
 
     fn test_connection(mut self: Pin<&mut Self>) {
-        if self.testing {
-            return;
-        }
         self.as_mut().set_testing(true);
         self.as_mut().set_test_result(QString::default());
         let config = self.config();
@@ -647,15 +622,17 @@ impl qobject::Backend {
                     return;
                 }
                 this.as_mut().set_test_passed(result.is_ok());
-                let text = result.err().map_or_else(|| i18n::tr("Connected, and the settings were accepted. Speak below to try the recognition."), |e| trf("Could not connect. {}", e));
+                let text = result.err().unwrap_or_else(|| i18n::tr("Connected, and the settings were accepted. Speak below to try the recognition."));
                 this.as_mut().set_test_result(QString::from(&text));
             });
         });
     }
 
     fn toggle_dictation(self: Pin<&mut Self>) {
-        let sibling = env::current_exe().ok().map(|p| p.with_file_name("sorime")).filter(|p| p.exists());
-        self.launch(Command::new(sibling.unwrap_or_else(|| "sorime".into())));
+        match Command::new(sibling("sorime")).spawn() {
+            Ok(mut child) => drop(thread::spawn(move || child.wait())),
+            Err(e) => self.set_error(QString::from(&trf("Could not start it: {}", e))),
+        }
     }
 
     fn change_input_method(mut self: Pin<&mut Self>, id: &QString) {
@@ -682,13 +659,6 @@ impl qobject::Backend {
         match input_method::activate_proxy() {
             Ok(()) => self.reload(),
             Err(e) => self.as_mut().set_error(QString::from(&trf("Could not connect dictation: {}", e))),
-        }
-    }
-
-    fn launch(self: Pin<&mut Self>, mut command: Command) {
-        match command.spawn() {
-            Ok(mut child) => drop(thread::spawn(move || child.wait())),
-            Err(e) => self.set_error(QString::from(&trf("Could not start it: {}", e))),
         }
     }
 }

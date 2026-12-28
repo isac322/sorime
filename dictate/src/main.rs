@@ -9,7 +9,7 @@ use sorime::{
     delivery::{self, Delivery, Text},
     i18n::{self, tr, trf},
     protocol::Event,
-    text,
+    text, vad,
 };
 use std::{
     collections::VecDeque,
@@ -19,7 +19,6 @@ use std::{
     io::{Read, Write},
     net::Shutdown,
     os::{fd::FromRawFd, unix::net::UnixStream as StdStream},
-    path::PathBuf,
     pin::pin,
     process::{Command, ExitCode, Stdio},
     thread,
@@ -50,10 +49,6 @@ const PING_EVERY: Duration = Duration::from_secs(10);
 /// Without any frame, not even a pong, the connection is dead.
 const DEAD_AFTER: Duration = Duration::from_secs(25);
 
-fn runtime_file(name: &str) -> PathBuf {
-    PathBuf::from(env::var_os("XDG_RUNTIME_DIR").unwrap_or_default()).join(name)
-}
-
 fn notify(text: &str, urgency: &str) {
     let _ = Command::new("notify-send")
         .args(["-a", "Sorime", "-i", "audio-input-microphone", "-t", "4000", "-u", urgency])
@@ -73,8 +68,6 @@ struct Dictation {
     /// Text that is not final yet. Empty between utterances.
     interim: String,
     stopping: bool,
-    /// Everything that was said has become final text.
-    complete: bool,
     failures: u32,
 }
 
@@ -96,8 +89,9 @@ impl Dictation {
         if silent { 30 } else { 3 }
     }
 
-    /// Returns when the connection should be replaced or the dictation is complete.
-    async fn listen(&mut self) -> Result<(), Error> {
+    /// Returns when the connection should be replaced or the dictation is over, and then whether
+    /// everything that was said has become final text.
+    async fn listen(&mut self) -> Result<bool, Error> {
         let mut connection = Connection::open(&self.session, &self.api_key).await?;
         let started = Instant::now();
         for data in &self.unconfirmed {
@@ -180,15 +174,14 @@ impl Dictation {
         }
         connection.close().await;
         // Silence at the end is normal only for services that do not report it.
-        self.complete = done && self.interim.is_empty();
-        Ok(())
+        Ok(done && self.interim.is_empty())
     }
 
     async fn run(&mut self) -> Result<(), String> {
         loop {
             match self.listen().await {
-                Ok(()) if self.stopping => return if self.complete { Ok(()) } else { Err(incomplete()) },
-                Ok(()) => {}
+                Ok(complete) if self.stopping => return if complete { Ok(()) } else { Err(incomplete()) },
+                Ok(_) => {}
                 Err(e) => {
                     self.failures += 1;
                     eprintln!("connection failed: {}", e.message());
@@ -282,8 +275,7 @@ fn standard_input(rate: u32) -> std::io::Result<(UnixStream, StdStream)> {
         loop {
             let n = input.read(&mut data[filled..]).unwrap_or(0);
             filled += n;
-            let (samples, _) = data[..filled].as_chunks::<2>();
-            let sound = resampler.feed(samples.iter().map(|s| i16::from_le_bytes(*s)), n == 0);
+            let sound = resampler.feed(vad::samples(&data[..filled]), n == 0);
             if writer.write_all(&sound).is_err() || n == 0 {
                 break;
             }
@@ -305,7 +297,7 @@ async fn record(mut recording: impl AsyncRead + Unpin, rate: u32, audio: mpsc::U
     while (&mut recording).take(size as u64).read_to_end(&mut data).await.is_ok_and(|n| n > 0) {
         if chunks < 30 {
             chunks += 1;
-            let loudest = data.as_chunks().0.iter().map(|s| i16::from_le_bytes(*s).unsigned_abs()).max();
+            let loudest = vad::samples(&data).map(i16::unsigned_abs).max();
             peak = peak.max(loudest.unwrap_or(0));
             if chunks == 30 && peak < SILENCE_PEAK {
                 notify(&tr("The microphone is silent. Check the input device."), "normal");
@@ -362,7 +354,7 @@ async fn dictate(from_input: bool, term: &mut Signal, int: &mut Signal) -> Resul
     let rate = connection::rate(&session);
     let limit = stop_limit(&session);
     let notifications = config.notifications;
-    let path = runtime_file("sorime.sock");
+    let path = config::runtime_file("sorime.sock");
     let proxy = delivery::connect(&path).await?;
 
     let (audio_tx, audio) = mpsc::unbounded_channel();
@@ -397,7 +389,6 @@ async fn dictate(from_input: bool, term: &mut Signal, int: &mut Signal) -> Resul
         unconfirmed: VecDeque::new(),
         interim: String::new(),
         stopping: false,
-        complete: false,
         failures: 0,
     };
     if notifications {
@@ -465,7 +456,7 @@ fn copy(text: &str) -> std::io::Result<()> {
 
 async fn run(from_input: bool) -> Result<(), String> {
     let error = |e: std::io::Error| e.to_string();
-    let path = runtime_file("sorime.pid");
+    let path = config::runtime_file("sorime.pid");
     let mut lock = fs::OpenOptions::new().read(true).append(true).create(true).open(path).map_err(error)?;
     if lock.try_lock().is_err() {
         // The wake word does not stop what the user started in the same moment.
@@ -519,7 +510,7 @@ mod tests {
             let mut resampler = Resampler::new(16000, rate);
             let mut result: Vec<u8> = sound.chunks(777).flat_map(|piece| resampler.feed(piece.iter().copied(), false)).collect();
             result.extend(resampler.feed(std::iter::empty(), true));
-            let result: Vec<i16> = result.as_chunks().0.iter().map(|s| i16::from_le_bytes(*s)).collect();
+            let result: Vec<i16> = vad::samples(&result).collect();
             assert_eq!(result.len(), rate as usize, "one second at {rate} Hz");
             // The tone starts and ends suddenly.
             let edge = rate as usize / 500;

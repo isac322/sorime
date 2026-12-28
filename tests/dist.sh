@@ -15,7 +15,7 @@ fail() {
 readme="$(dirname "$0")/../README.md"
 command_of() { # start of a line in the README
     local line
-    line=$(grep -m 1 "^sudo $1" "$readme") || fail "the README has no: sudo $1"
+    line=$(grep "^sudo $1" "$readme" | tail -n 1) || fail "the README has no: sudo $1"
     line=${line%%  #*}
     echo "${line#sudo }"
 }
@@ -52,7 +52,7 @@ for program in sorime sorime-proxy sorime-settings; do
     grep -q "^Exec=/usr/local/bin/$program\$" "/usr/local/share/applications/$program.desktop" || fail "$program.desktop"
 done
 [ -f /usr/local/share/locale/ko/LC_MESSAGES/sorime.mo ] || fail 'no translations'
-for program in kde-inhibit kreadconfig6 kwriteconfig6 notify-send pactl pw-record secret-tool wl-copy; do
+for program in kde-inhibit kreadconfig6 kwriteconfig6 notify-send pw-dump pw-record secret-tool wl-copy; do
     command -v "$program" >/dev/null || fail "$program is not a dependency"
 done
 

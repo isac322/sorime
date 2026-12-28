@@ -9,7 +9,7 @@ Kirigami.ScrollablePage {
     id: page
 
     property string wordId: ""
-    readonly property var word: (Voice.words === "" ? [] : JSON.parse(Voice.words)).find(w => w.id === wordId) ?? null
+    readonly property var word: JSON.parse(Voice.words).find(w => w.id === wordId) ?? null
     readonly property bool training: wordId !== "" && Voice.training === wordId
     readonly property var steps: [Backend.tr("Word"), Backend.tr("Voice"), Backend.tr("Training"), Backend.tr("Try")]
     property int step: 0
@@ -17,7 +17,9 @@ Kirigami.ScrollablePage {
     property bool reading: false
     // First recordings with the word, then as many without it.
     property bool withWord: true
-    property int wanted: Voice.wanted
+    // With fewer recordings of each kind the word is harder to find.
+    readonly property int enough: 30
+    property int wanted: enough
     readonly property int count: (withWord ? word?.recordings : word?.others) ?? 0
     property int found: 0
     property int similar: 0
@@ -28,7 +30,7 @@ Kirigami.ScrollablePage {
     function startRecordings() {
         const said = word?.recordings ?? 0;
         const others = word?.others ?? 0;
-        wanted = Math.max(Voice.wanted, said, others);
+        wanted = Math.max(enough, said, others);
         // Whoever comes back with everything recorded wants more.
         if (said === wanted && others === wanted) {
             wanted += 10;
@@ -51,7 +53,7 @@ Kirigami.ScrollablePage {
         }
         Voice.watch(true, step === 3);
     }
-    Component.onCompleted: step = word === null ? 0 : training ? 2 : word.trained ? 3 : Math.min(word.recordings, word.others) >= Voice.wanted ? 2 : 1
+    Component.onCompleted: step = word === null ? 0 : training ? 2 : word.trained ? 3 : Math.min(word.recordings, word.others) >= enough ? 2 : 1
     Component.onDestruction: {
         Voice.stopRecording();
         Voice.watch(true, false);
@@ -196,7 +198,7 @@ Kirigami.ScrollablePage {
 
         // 2: the voice of the user
         ColumnLayout {
-            visible: page.step === 1 && page.word !== null
+            visible: page.step === 1
             Layout.alignment: Qt.AlignHCenter
             Layout.maximumWidth: Kirigami.Units.gridUnit * 30
             spacing: Kirigami.Units.largeSpacing
@@ -215,10 +217,9 @@ Kirigami.ScrollablePage {
             Kirigami.Heading {
                 Layout.fillWidth: true
                 horizontalAlignment: Text.AlignHCenter
-                level: 1
                 wrapMode: Text.Wrap
                 textFormat: Text.PlainText
-                text: page.count >= page.wanted ? Backend.tr("That is enough. Thank you!") : page.wordId === "" ? "" : Voice.sentence(page.wordId, page.withWord, page.count).replace(", ", ",\n")
+                text: page.count >= page.wanted ? Backend.tr("That is enough. Thank you!") : Voice.sentence(page.wordId, page.withWord, page.count).replace(", ", ",\n")
             }
             Controls.Label {
                 Layout.fillWidth: true
@@ -271,7 +272,7 @@ Kirigami.ScrollablePage {
                     }
                 }
                 Controls.Button {
-                    enabled: !page.reading && (page.word?.recordings ?? 0) >= Voice.wanted
+                    enabled: !page.reading && (page.word?.recordings ?? 0) >= page.enough
                     highlighted: page.count >= page.wanted
                     text: page.count >= page.wanted ? Backend.tr("Continue") : Backend.tr("Skip")
                     icon.name: "go-next-symbolic"
@@ -305,7 +306,6 @@ Kirigami.ScrollablePage {
             Kirigami.Heading {
                 Layout.fillWidth: true
                 horizontalAlignment: Text.AlignHCenter
-                level: 1
                 wrapMode: Text.Wrap
                 text: {
                     if (!page.training) {
@@ -340,12 +340,6 @@ Kirigami.ScrollablePage {
                     return left + Backend.tr("You can close this window. Sorime tells you when it is done.");
                 }
             }
-            Kirigami.InlineMessage {
-                Layout.fillWidth: true
-                type: Kirigami.MessageType.Error
-                text: Voice.error
-                visible: text !== ""
-            }
             RowLayout {
                 Layout.alignment: Qt.AlignHCenter
                 spacing: Kirigami.Units.largeSpacing
@@ -369,13 +363,13 @@ Kirigami.ScrollablePage {
                 visible: !page.training && Voice.training !== ""
                 horizontalAlignment: Text.AlignHCenter
                 wrapMode: Text.Wrap
-                text: Backend.tr("Another word is being trained. This one can start after it.")
+                text: Backend.tr("Another wake word is being trained. Wait until it is finished.")
             }
         }
 
         // 4: a try
         ColumnLayout {
-            visible: page.step === 3 && page.word !== null
+            visible: page.step === 3
             Layout.alignment: Qt.AlignHCenter
             Layout.maximumWidth: Kirigami.Units.gridUnit * 28
             spacing: Kirigami.Units.largeSpacing
@@ -399,7 +393,6 @@ Kirigami.ScrollablePage {
             Kirigami.Heading {
                 Layout.fillWidth: true
                 horizontalAlignment: Text.AlignHCenter
-                level: 1
                 wrapMode: Text.Wrap
                 textFormat: Text.PlainText
                 text: trial.inUse ? Backend.tr("Say “%1” a few times").arg(page.word?.text ?? "") : Backend.tr("“%1” is ready").arg(page.word?.text ?? "")
@@ -417,22 +410,21 @@ Kirigami.ScrollablePage {
                 horizontalAlignment: Text.AlignHCenter
                 wrapMode: Text.Wrap
                 text: {
-                    const w = page.word;
-                    if (w === null) {
+                    const w = page.word?.trained?.measured;
+                    if (!w) {
                         return "";
                     }
-                    const parts = [Backend.tr("Found in %1 of %2 tests with your voice").arg(w.ownFound).arg(w.ownTotal)];
-                    if (w.othersTotal > 0) {
-                        parts.push(Backend.tr("Started by something else you said in %1 of %2 tests").arg(w.othersFound).arg(w.othersTotal));
+                    const parts = [Backend.tr("Found in %1 of %2 tests with your voice").arg(w.own_found).arg(w.own_total)];
+                    if (w.others_total > 0) {
+                        parts.push(Backend.tr("Started by something else you said in %1 of %2 tests").arg(w.others_found).arg(w.others_total));
                     }
-                    parts.push(Backend.tr("False alarms: %1 in %2 hours").arg(w.falseAlarms).arg(w.hours.toFixed(1)));
+                    parts.push(Backend.tr("False alarms: %1 in %2 hours").arg(w.false_alarms).arg(w.hours.toFixed(1)));
                     return parts.join("\n");
                 }
             }
             Kirigami.InlineMessage {
                 Layout.fillWidth: true
-                type: Kirigami.MessageType.Information
-                visible: page.word !== null && !page.word.secondLook
+                visible: page.word?.trained?.margin === null
                 text: Backend.tr("In this language Sorime cannot take a second look at similar words, so they start it more often.")
             }
             RowLayout {

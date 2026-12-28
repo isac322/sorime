@@ -84,7 +84,7 @@ fn work(entry: Entry, stage: &str, parts: usize) -> Result<(), String> {
 
 /// How far the work is, to see whether a worker that crashed got further.
 fn state(entry: &Entry) -> Option<std::time::SystemTime> {
-    fs::metadata(entry.dir.join("work/learned.safetensors")).and_then(|m| m.modified()).ok()
+    fs::metadata(entry.dir.join("work/learned")).and_then(|m| m.modified()).ok()
 }
 
 /// Lets workers do a stage until it is done. Returns false if it was stopped.

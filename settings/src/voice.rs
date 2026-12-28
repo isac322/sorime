@@ -24,9 +24,8 @@ use std::{
     thread,
     time::Duration,
 };
+use tokio::sync::mpsc::UnboundedSender;
 
-/// Recordings that a training should have, with the word and without it. With fewer the word is harder to find.
-const WANTED: i32 = 30;
 /// Silence that ends a recording by itself.
 const PAUSE_MS: usize = 900;
 /// Audio kept before the first speech.
@@ -52,7 +51,6 @@ pub mod qobject {
         #[qproperty(QString, words)]
         #[qproperty(QString, chosen)]
         #[qproperty(i32, silence_ms)]
-        #[qproperty(i32, wanted)]
         #[qproperty(QStringList, languages)]
         #[qproperty(QString, state)]
         #[qproperty(QString, message)]
@@ -129,7 +127,6 @@ pub struct VoiceRust {
     words: QString,
     chosen: QString,
     silence_ms: i32,
-    wanted: i32,
     /// Base codes in which a word can be trained.
     languages: QStringList,
     /// Property `State` of the listener.
@@ -149,30 +146,22 @@ pub struct VoiceRust {
     error: QString,
     stop_recording: Arc<AtomicBool>,
     following: Arc<AtomicBool>,
-    listener: Option<listener::Handle>,
+    listener: Option<UnboundedSender<Ask>>,
 }
 
-fn sibling(name: &str) -> PathBuf {
-    let sibling = env::current_exe().ok().map(|p| p.with_file_name(name)).filter(|p| p.exists());
-    sibling.unwrap_or_else(|| name.into())
+/// All programs are installed into one directory.
+pub fn sibling(name: &str) -> PathBuf {
+    env::current_exe().unwrap_or_default().with_file_name(name)
 }
 
 fn words() -> String {
     let words = Entry::all(&wake::dir()).into_iter().map(|e| {
-        let measured = e.trained.as_ref().map(|t| &t.measured);
         json!({
             "id": e.id,
             "text": e.word.text,
             "recordings": e.recordings().len(),
             "others": e.others().len(),
-            "trained": e.trained.is_some(),
-            "secondLook": e.trained.as_ref().is_some_and(|t| t.margin.is_some()),
-            "ownFound": measured.map_or(0, |m| m.own_found),
-            "ownTotal": measured.map_or(0, |m| m.own_total),
-            "othersFound": measured.map_or(0, |m| m.others_found),
-            "othersTotal": measured.map_or(0, |m| m.others_total),
-            "falseAlarms": measured.map_or(0, |m| m.false_alarms),
-            "hours": measured.map_or(0.0, |m| m.hours),
+            "trained": e.trained,
             "started": e.dir.join("progress.jsonl").exists(),
         })
     });
@@ -264,7 +253,6 @@ fn sentence_audio(source: Option<&str>, stop: &AtomicBool, mut level: impl FnMut
 
 impl qobject::Voice {
     fn reload(mut self: Pin<&mut Self>) {
-        self.as_mut().set_wanted(WANTED);
         self.as_mut().set_languages(sentences::languages().map(QString::from).collect());
         if let Ok(c) = Config::load(&config::path()) {
             let mode = c.mode.map_or("", |m| if m == Mode::Wake { "wake" } else { "button" });
@@ -316,7 +304,7 @@ impl qobject::Voice {
 
     fn ask(&self, command: Ask) {
         if let Some(listener) = &self.listener {
-            listener.ask(command);
+            let _ = listener.send(command);
         }
     }
 
@@ -377,7 +365,7 @@ impl qobject::Voice {
     }
 
     fn change_silence(self: Pin<&mut Self>, ms: i32) {
-        self.change(|c| c.wake.silence_ms = ms.max(500) as usize);
+        self.change(|c| c.wake.silence_ms = ms as usize);
     }
 
     fn sentence(&self, id: &QString, with_word: bool, index: i32) -> QString {
@@ -451,9 +439,6 @@ impl qobject::Voice {
     }
 
     fn train(mut self: Pin<&mut Self>, id: &QString) {
-        if !self.training.is_empty() {
-            return;
-        }
         let program = sibling("sorime-train");
         if !program.is_file() {
             self.set_error(QString::from(&i18n::tr("Sorime was built without the training of wake words.")));
@@ -461,11 +446,10 @@ impl qobject::Voice {
         }
         let started = Entry::load(&wake::dir(), &id.to_string()).and_then(|entry| {
             let output = fs::File::create(entry.dir.join("progress.jsonl"))?;
-            // In its own session it goes on when the window is closed.
+            // In its own process group it goes on when the window is closed.
             let mut command = Command::new(program);
             command.arg(&entry.id).stdin(Stdio::null()).stdout(output);
-            // SAFETY: setsid is safe between fork and exec.
-            unsafe { command.pre_exec(|| if libc::setsid() < 0 { Err(std::io::Error::last_os_error()) } else { Ok(()) }) };
+            command.process_group(0);
             let mut child = command.spawn()?;
             thread::spawn(move || child.wait());
             Ok(entry)

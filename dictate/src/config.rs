@@ -75,7 +75,7 @@ pub enum Mode {
 }
 
 /// Settings of the wake word mode. They stay when the other mode is chosen.
-#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[derive(Debug, PartialEq, Serialize, Deserialize)]
 #[serde(default)]
 pub struct Wake {
     /// Id of the chosen `wake::Entry`. Empty: none.
@@ -137,9 +137,18 @@ fn migrate(table: &mut toml::Table) {
     table.insert("providers".into(), providers.into());
 }
 
+/// A directory of the XDG specification, or else the one below the home directory.
+pub fn directory(variable: &str, default: &str) -> PathBuf {
+    let set = env::var_os(variable).filter(|d| !d.is_empty());
+    set.map_or_else(|| PathBuf::from(env::var_os("HOME").unwrap_or_default()).join(default), PathBuf::from)
+}
+
 pub fn path() -> PathBuf {
-    let dir = env::var_os("XDG_CONFIG_HOME").filter(|d| !d.is_empty()).map(PathBuf::from);
-    dir.unwrap_or_else(|| PathBuf::from(env::var_os("HOME").unwrap_or_default()).join(".config")).join("sorime.toml")
+    directory("XDG_CONFIG_HOME", ".config").join("sorime.toml")
+}
+
+pub fn runtime_file(name: &str) -> PathBuf {
+    PathBuf::from(env::var_os("XDG_RUNTIME_DIR").unwrap_or_default()).join(name)
 }
 
 impl Config {
@@ -174,7 +183,7 @@ impl Config {
     }
 
     /// The chosen provider.
-    pub fn provider(&self) -> Result<&'static Provider, String> {
+    fn provider(&self) -> Result<&'static Provider, String> {
         catalog::provider(&self.provider).ok_or_else(|| trf("Unknown provider: {}", &self.provider))
     }
 

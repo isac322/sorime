@@ -204,8 +204,8 @@ impl Program {
             if let Some(tray) = &self.tray {
                 tray.update(|t| (t.state, t.message) = (*state, message.clone())).await;
             }
+            self.bus.show(*state, message).await;
         }
-        self.bus.show(self.showing.0, &self.showing.1).await;
         if self.is_wanted() || self.bus.is_watched() {
             self.unused_since = Instant::now();
         }

@@ -89,14 +89,14 @@ The larger models need about 3 GB of memory on the graphics card.
 
 - KDE Plasma 6 on Wayland. Other desktops are not supported.
 - An input method that KWin can start. Tested with [kime](https://github.com/Riey/kime) and fcitx5 (Hangul, Anthy). Others may work.
-- At run time: PipeWire (`pw-record`), `pactl`, `notify-send`, `wl-copy`, `kde-inhibit`, Kirigami, Kirigami Addons, KDeclarative and QQC2 Desktop Style
+- At run time: PipeWire (`pw-record`, `pw-dump`), `notify-send`, `secret-tool`, `wl-copy`, `kde-inhibit`, `kreadconfig6`, `kwriteconfig6`, Kirigami, Kirigami Addons, KDeclarative and QQC2 Desktop Style
 - To build: Rust 1.91 or later, a C++ compiler, Qt 6 with its development files, and gettext
 - To build with local models: CMake, and the Vulkan headers with `glslc` for the graphics card
 
 On Arch Linux:
 
 ```sh
-sudo pacman -S --needed base-devel rust qt6-base qt6-declarative kirigami kirigami-addons kdeclarative qqc2-desktop-style kde-cli-tools pipewire-audio libpulse libnotify wl-clipboard libsecret cmake vulkan-headers spirv-headers shaderc vulkan-icd-loader
+sudo pacman -S --needed base-devel rust qt6-base qt6-declarative kirigami kirigami-addons kdeclarative qqc2-desktop-style kde-cli-tools pipewire-audio libnotify wl-clipboard libsecret cmake vulkan-headers spirv-headers shaderc vulkan-icd-loader
 ```
 
 The training of wake words is built only with `LOCAL=vulkan`, the default. The build downloads ONNX Runtime.
@@ -110,10 +110,10 @@ For Debian 13, Ubuntu 26.04, Fedora, openSUSE Tumbleweed, Arch Linux and others 
 1. Install what Sorime uses. Most of it comes with Plasma.
 
 ```sh
-sudo apt install qml6-module-org-kde-desktop qml6-module-org-kde-kirigami qml6-module-org-kde-kirigamiaddons-formcard qml6-module-org-kde-kquickcontrols libqt6widgets6 libvulkan1 kde-cli-tools libkf6config-bin libnotify-bin libsecret-tools pipewire-bin pulseaudio-utils wl-clipboard   # Debian 13, Ubuntu 26.04
-sudo dnf install kf6-qqc2-desktop-style kf6-kirigami kf6-kirigami-addons kf6-kdeclarative qt6-qtdeclarative vulkan-loader kde-cli-tools kf6-kconfig libnotify libsecret pipewire-utils pulseaudio-utils wl-clipboard   # Fedora
-sudo zypper install kf6-qqc2-desktop-style kf6-kirigami-imports kirigami-addons6 kf6-kdeclarative-imports libQt6Widgets6 libvulkan1 kde-cli-tools6 kf6-kconfig libnotify-tools secret-tool pipewire-tools pulseaudio-utils wl-clipboard   # openSUSE Tumbleweed
-sudo pacman -S --needed qqc2-desktop-style kirigami kirigami-addons kdeclarative vulkan-icd-loader kde-cli-tools kconfig libnotify libsecret pipewire-audio libpulse wl-clipboard   # Arch Linux
+sudo apt install qml6-module-org-kde-desktop qml6-module-org-kde-kirigami qml6-module-org-kde-kirigamiaddons-formcard qml6-module-org-kde-kquickcontrols libqt6widgets6 libvulkan1 kde-cli-tools libkf6config-bin libnotify-bin libsecret-tools pipewire-bin wl-clipboard   # Debian 13, Ubuntu 26.04
+sudo dnf install kf6-qqc2-desktop-style kf6-kirigami kf6-kirigami-addons kf6-kdeclarative qt6-qtdeclarative vulkan-loader kde-cli-tools kf6-kconfig libnotify libsecret pipewire-utils wl-clipboard   # Fedora
+sudo zypper install kf6-qqc2-desktop-style kf6-kirigami-imports kirigami-addons6 kf6-kdeclarative-imports libQt6Widgets6 libvulkan1 kde-cli-tools6 kf6-kconfig libnotify-tools secret-tool pipewire-tools wl-clipboard   # openSUSE Tumbleweed
+sudo pacman -S --needed qqc2-desktop-style kirigami kirigami-addons kdeclarative vulkan-icd-loader kde-cli-tools kconfig libnotify libsecret pipewire-audio wl-clipboard   # Arch Linux
 ```
 
 2. Download the file for your processor from the newest [release](https://github.com/isac322/sorime/releases/latest): `x86_64` for AMD and Intel, `aarch64` for 64-bit ARM. `uname -m` prints which one you have.

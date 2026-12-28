@@ -2,11 +2,11 @@
 use crate::{Command, State};
 use futures_util::StreamExt;
 use sorime::wake::{BUS_NAME, BUS_PATH};
-use std::{collections::HashMap, io};
+use std::collections::HashMap;
 use tokio::{sync::mpsc, task::JoinHandle};
 use zbus::{
     Connection, MessageStream,
-    fdo::{DBusProxy, RequestNameFlags, RequestNameReply},
+    fdo::{DBusProxy, RequestNameFlags},
     interface,
     message::Header,
     names::BusName,
@@ -106,12 +106,10 @@ impl Bus {
         let connection = Connection::session().await?;
         let service = Service { state: State::Off, message: String::new(), level: 0.0, commands: commands.clone() };
         connection.object_server().at(BUS_PATH, service).await?;
-        let reply = connection.request_name_with_flags(BUS_NAME, RequestNameFlags::DO_NOT_QUEUE).await;
-        match reply {
-            Ok(RequestNameReply::PrimaryOwner) => {}
-            Ok(_) | Err(zbus::Error::NameTaken) => return Ok(None),
-            Err(e) => return Err(e),
-        }
+        match connection.request_name_with_flags(BUS_NAME, RequestNameFlags::DO_NOT_QUEUE).await {
+            Err(zbus::Error::NameTaken) => return Ok(None),
+            reply => reply?,
+        };
         let service = connection.object_server().interface(BUS_PATH).await?;
         // The bus ends with the session, and nothing could show or stop the listening after it.
         let (mut messages, end) = (MessageStream::from(&connection), commands.clone());
@@ -125,14 +123,9 @@ impl Bus {
     pub async fn show(&self, state: State, message: &str) {
         let mut service = self.service.get_mut().await;
         let emitter = self.service.signal_emitter();
-        if service.message != message {
-            message.clone_into(&mut service.message);
-            let _ = service.message_changed(emitter).await;
-        }
-        if service.state != state {
-            service.state = state;
-            let _ = service.state_changed(emitter).await;
-        }
+        (service.state, service.message) = (state, message.to_owned());
+        let _ = service.message_changed(emitter).await;
+        let _ = service.state_changed(emitter).await;
     }
 
     pub async fn show_level(&self, level: f32) {
@@ -190,7 +183,7 @@ async fn gone(connection: &Connection, name: &str) -> zbus::Result<()> {
     let bus = DBusProxy::new(connection).await?;
     let mut changes = bus.receive_name_owner_changed_with_args(&[(0, name)]).await?;
     if bus.name_has_owner(BusName::try_from(name)?).await? {
-        changes.next().await.ok_or_else(|| io::Error::from(io::ErrorKind::ConnectionReset))?;
+        changes.next().await;
     }
     Ok(())
 }
