@@ -12,7 +12,6 @@ use tokio::{
 /// How long the proxy may take to return text at the end.
 const RETURN_LIMIT: Duration = Duration::from_secs(5);
 
-#[derive(Debug, PartialEq)]
 pub enum Text {
     /// Replaces the interim text before it.
     Interim(String),

@@ -229,7 +229,6 @@ FormCard.FormCardPage {
                 }
                 KQuickControls.KeySequenceItem {
                     id: keys
-                    objectName: "shortcut"
                     multiKeyShortcutsAllowed: false
                     onKeySequenceModified: Backend.changeShortcut("" + keySequence)
 

@@ -6,8 +6,8 @@ mod verifier;
 
 pub use detector::{CHUNK, Detector};
 pub use listener::{Heard, Listener};
-pub use verifier::{TAIL, Verifier};
-use verifier::WINDOW;
+pub use verifier::Verifier;
+use verifier::{TAIL, WINDOW};
 
 /// The samples at which a recording with these scores is taken for the word, as `Listener` does.
 pub fn hits(scores: &[f32], threshold: f32) -> Vec<usize> {

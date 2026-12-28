@@ -17,7 +17,7 @@ use std::{
 /// The longest list that any provider accepts.
 pub const MAX_VOCABULARY: usize = 1000;
 
-#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Debug, PartialEq, Serialize, Deserialize)]
 pub struct Replacement {
     pub from: String,
     pub to: String,
@@ -37,7 +37,7 @@ pub struct ProviderConfig {
     pub settings: toml::Table,
 }
 
-#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[derive(Debug, PartialEq, Serialize, Deserialize)]
 #[serde(default)]
 pub struct Config {
     /// None: the user has not chosen yet, and Sorime listens only when it is started.
@@ -65,7 +65,7 @@ pub struct Config {
 }
 
 /// What starts a dictation.
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Clone, Copy, Debug, PartialEq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
 pub enum Mode {
     /// The shortcut. The microphone is off otherwise.
@@ -75,7 +75,7 @@ pub enum Mode {
 }
 
 /// Settings of the wake word mode. They stay when the other mode is chosen.
-#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 #[serde(default)]
 pub struct Wake {
     /// Id of the chosen `wake::Entry`. Empty: none.
@@ -237,7 +237,6 @@ impl Config {
 }
 
 /// What a connection needs to know.
-#[derive(Clone)]
 pub struct Session {
     pub provider: &'static Provider,
     pub model: String,

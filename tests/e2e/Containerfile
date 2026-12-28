@@ -1,7 +1,7 @@
 # KWin, an unmodified input method with two engines, and the text fields to type into.
 FROM docker.io/library/archlinux:base-devel
 RUN pacman -Syu --noconfirm --needed \
-        rust kwin fcitx5 fcitx5-hangul fcitx5-anthy pyside6 gtk4 python-gobject konsole libei dbus gettext ttf-dejavu \
+        rust kwin fcitx5 fcitx5-hangul fcitx5-anthy pyside6 gtk4 python-gobject konsole libei dbus \
     && rm -rf /var/cache/pacman/pkg/* \
     # Containers may not run programs with file capabilities.
     && setcap -r /usr/bin/kwin_wayland \

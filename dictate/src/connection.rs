@@ -31,7 +31,6 @@ const LOAD_LIMIT: Duration = Duration::from_secs(120);
 /// A frame that takes longer to hand to the kernel is stuck in a dead connection.
 const SEND_LIMIT: Duration = Duration::from_secs(10);
 
-#[derive(Debug)]
 pub enum Error {
     /// Retrying does not help.
     Refused(String),

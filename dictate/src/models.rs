@@ -310,7 +310,7 @@ impl Model {
 
 /// Passed to `sorime-local` as a line of JSON on its standard input, not as an argument: other users
 /// can read arguments, and these have the words of the user.
-#[derive(Debug, Serialize, Deserialize)]
+#[derive(Serialize, Deserialize)]
 pub struct Job {
     pub model: PathBuf,
     /// ISO 639 codes. The language is detected unless there is exactly one.

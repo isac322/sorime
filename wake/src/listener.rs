@@ -14,18 +14,14 @@ const RISING: f32 = 0.02;
 const LONGEST_RISE: usize = 12;
 
 /// The model thinks that it heard the word.
-#[derive(Clone, Debug, PartialEq)]
 pub struct Heard {
     /// The second look agrees, if there is one.
     pub accepted: bool,
-    pub score: f32,
-    pub margin: Option<f32>,
     /// The sound from the end of the word until now.
     pub rest: Vec<i16>,
 }
 
 struct Hit {
-    score: f32,
     /// Pieces since the end of the word.
     age: usize,
     /// Pieces to hear before the second look.
@@ -77,7 +73,6 @@ impl Listener {
         }
         self.resting = self.resting.saturating_sub(1);
         if let Some(hit) = &mut self.hit {
-            hit.score = hit.score.max(score);
             hit.age += 1;
             hit.wait -= 1;
         } else if score >= self.threshold && self.resting == 0 {
@@ -85,7 +80,7 @@ impl Listener {
             let rise = self.sound.iter().rev().take(LONGEST_RISE).take_while(|(_, s)| *s >= RISING).count();
             // The word ends with the first of these pieces.
             let wait = if self.second_look.is_some() { TAIL / CHUNK } else { 0 };
-            self.hit = Some(Hit { score, age: rise.saturating_sub(1), wait });
+            self.hit = Some(Hit { age: rise.saturating_sub(1), wait });
         }
         let Some(hit) = self.hit.take_if(|h| h.wait == 0) else { return Ok(None) };
         let margin = match &mut self.second_look {
@@ -97,6 +92,6 @@ impl Listener {
         };
         let accepted = self.second_look.as_ref().zip(margin).is_none_or(|((_, least), margin)| margin >= *least);
         let rest = self.sound.iter().skip(self.sound.len().saturating_sub(hit.age)).flat_map(|(s, _)| *s).collect();
-        Ok(Some(Heard { accepted, score: hit.score, margin, rest }))
+        Ok(Some(Heard { accepted, rest }))
     }
 }

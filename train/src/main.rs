@@ -2,16 +2,28 @@
 //!
 //! The work is done by a process of its own for each stage: a graphics driver can end the process
 //! at any time, and the memory of the graphics card is free again afterwards.
+//!
+//! The word and the recordings of the user stay here; only the files in `sorime::models` are downloaded.
+mod augment;
+mod batch;
+mod export;
+mod fit;
+mod gpu;
+mod learn;
+mod letters;
+mod measure;
+mod net;
+mod phrase;
+mod progress;
+mod resample;
+mod sound;
+mod work;
+
+use progress::{Steps, is_stopped, print, set_worker, stop_on_signals};
 use sorime::{
     i18n::{self, tr},
     models,
     wake::{self, Entry, Progress, Stage},
-};
-use sorime_train::{
-    gpu, learn, measure,
-    progress::{Steps, is_stopped, print, set_worker, stop_on_signals},
-    too_little_memory,
-    work::Work,
 };
 use std::{
     env,
@@ -21,6 +33,7 @@ use std::{
     path::Path,
     process::{Command, ExitCode, Stdio},
 };
+use work::Work;
 
 const STAGES: [&str; 2] = ["train", "measure"];
 /// A worker that ends without a result this often in a row will not get further.
@@ -101,7 +114,7 @@ fn stage(entry: &Entry, name: &str) -> Result<bool, String> {
         eprintln!("the worker for {name} ended with {:?}, signal {:?}", status.code(), status.signal());
         failures = if state(entry) == before { failures + 1 } else { 1 };
         if failures == ATTEMPTS {
-            return Err(if name == "train" { too_little_memory() } else { tr("The training stopped unexpectedly. Start it again to continue.") });
+            return Err(if name == "train" { tr("The graphics card has too little free memory. Close other programs that use it, and start the training again to continue.") } else { tr("The training stopped unexpectedly. Start it again to continue.") });
         }
         // Burn cannot report that memory is missing.
         parts = (parts * 2).min(8);

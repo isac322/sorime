@@ -111,7 +111,7 @@ fn telephone(sound: &[f32]) -> Vec<f32> {
 
 /// What a strong compression leaves: `band` of the spectrum, in steps of `step` decibels, without
 /// what is `depth` decibels below the loudest.
-#[derive(Clone, Debug)]
+#[derive(Clone)]
 pub struct Compression {
     pub band: f32,
     pub step: f32,
@@ -152,21 +152,21 @@ fn compress(sound: &[f32], how: &Compression) -> Vec<f32> {
     out
 }
 
-#[derive(Clone, Debug)]
+#[derive(Clone)]
 pub enum Codec {
     Telephone,
     Compressed(Compression),
 }
 
 /// Another sound and how many decibels it is below the speech.
-#[derive(Clone, Debug)]
+#[derive(Clone)]
 pub struct Other {
     pub sound: Vec<f32>,
     pub below: f32,
 }
 
 /// What happens to one clip.
-#[derive(Clone, Debug, Default)]
+#[derive(Clone, Default)]
 pub struct Recipe {
     /// The clip is replaced by the noise.
     pub only_noise: bool,

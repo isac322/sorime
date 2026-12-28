@@ -19,7 +19,7 @@ jobs:
     runs-on: ubuntu-latest
     container: archlinux:base-devel
     steps:
-      - run: pacman -Syu --noconfirm --needed git rust qt6-base qt6-declarative kirigami kirigami-addons kdeclarative gettext cmake clang dbus shaderc spirv-headers vulkan-headers vulkan-icd-loader
+      - run: pacman -Syu --noconfirm --needed git rust qt6-base qt6-declarative gettext cmake dbus
       - uses: actions/checkout@v4
         with:
           fetch-depth: 0

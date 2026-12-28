@@ -63,7 +63,6 @@ FormCard.FormCardPage {
             }
         }
         FormCard.FormTextFieldDelegate {
-            objectName: "model"
             label: page.provider.local ? Backend.tr("Path of a GGUF file for transcribe.cpp") : Backend.tr("Model name")
             visible: modelBox.custom || modelBox.saved < 0
             text: Backend.model
@@ -107,7 +106,6 @@ FormCard.FormCardPage {
                     }
                 }
                 Controls.Button {
-                    objectName: "download"
                     text: Backend.downloading ? Backend.tr("Stop") : Backend.modelReady ? Backend.tr("Remove") : Backend.tr("Download")
                     icon.name: Backend.downloading ? "process-stop" : Backend.modelReady ? "edit-delete-remove" : "download"
                     onClicked: Backend.downloading ? Backend.stopDownload() : Backend.modelReady ? Backend.removeModel() : Backend.downloadModel()
@@ -128,7 +126,6 @@ FormCard.FormCardPage {
                 }
             }
 
-            objectName: "key"
             visible: !page.provider.local
             label: Backend.tr("API key")
             placeholderText: Backend.hasKey ? Backend.tr("Saved in the keyring. Enter another one to replace it.") : Backend.tr("Paste the key here")
@@ -159,7 +156,6 @@ FormCard.FormCardPage {
             visible: !page.provider.local
         }
         FormCard.FormTextFieldDelegate {
-            objectName: "address"
             visible: !page.provider.local
             label: Backend.tr("Server address (base URL)")
             text: Backend.baseUrl
@@ -170,7 +166,6 @@ FormCard.FormCardPage {
             }
         }
         FormCard.FormTextFieldDelegate {
-            objectName: "command"
             visible: !page.provider.local
             label: Backend.tr("Command that prints the API key (optional)")
             text: Backend.apiKeyCommand
@@ -182,7 +177,6 @@ FormCard.FormCardPage {
         }
         FormCard.FormDelegateSeparator {}
         FormCard.FormButtonDelegate {
-            objectName: "test"
             text: Backend.testing ? Backend.tr("Testing...") : page.provider.local ? Backend.tr("Test the model") : Backend.tr("Test connection")
             description: page.provider.local ? Backend.tr("The first start on a graphics card takes longer.") : Backend.tr("Checks that the server accepts these settings.")
             icon.name: page.provider.local ? "run-build" : "network-connect"
@@ -277,7 +271,6 @@ FormCard.FormCardPage {
             }
         }
         FormCard.FormTextFieldDelegate {
-            objectName: "language"
             label: Backend.tr("Language code (BCP 47)")
             placeholderText: "tlh"
             visible: languageBox.custom

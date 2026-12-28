@@ -1,5 +1,4 @@
 import QtQuick
-import QtQuick.Controls as Controls
 import QtQuick.Layouts
 import org.kde.kirigami as Kirigami
 import org.kde.kirigamiaddons.formcard as FormCard
@@ -26,7 +25,6 @@ FormCard.FormCardPage {
     }
     FormCard.FormCard {
         FormCard.FormComboBoxDelegate {
-            id: methodBox
             // Empty for the detected one. A chosen one that is not installed any more stays selected.
             readonly property bool gone: Backend.inputMethod !== "" && !Backend.inputMethodIds.includes(Backend.inputMethod)
             readonly property var ids: [""].concat(Backend.inputMethodIds, gone ? [Backend.inputMethod] : [])
