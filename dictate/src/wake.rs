@@ -48,8 +48,6 @@ pub struct Trained {
     pub model: String,
     /// Lowest score of the model that counts as the word.
     pub threshold: f32,
-    /// Lowest margin of the second look over similar words. None: this language has no second look.
-    pub margin: Option<f32>,
     pub measured: Measured,
 }
 
@@ -178,7 +176,7 @@ mod tests {
         let word = Word { text: "ひらけ、ごま!".into(), language: "ja".into() };
         let mut entry = Entry::create(&root, word).unwrap();
         fs::write(entry.dir.join("recordings/000.wav"), "voice").unwrap();
-        let trained = |model: &str| Trained { model: model.into(), threshold: 0.3, margin: None, measured: Measured::default() };
+        let trained = |model: &str| Trained { model: model.into(), threshold: 0.3, measured: Measured::default() };
 
         fs::write(entry.dir.join("a.onnx"), "a").unwrap();
         entry.finish(trained("a.onnx")).unwrap();

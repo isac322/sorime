@@ -18,7 +18,7 @@ Your input method keeps working. Sorime runs it unchanged and adds the dictated 
 | Before the first use | nothing | train the word on your graphics card |
 | Weak point | needs a hand on the keyboard | a similar word can start it by mistake |
 
-The wake word is found on your computer only, whichever recognition service you use. Until it is heard, the last seconds of sound stay in memory, and nothing is stored or sent. An icon in the system tray shows that Sorime listens, and a click on it pauses it and switches the microphone off.
+The wake word is found on your computer only, whichever recognition service you use. Until it is heard, about the last second of sound stays in memory, and nothing is stored or sent. An icon in the system tray shows that Sorime listens, and a click on it pauses it and switches the microphone off.
 
 ### Your own wake word
 
@@ -26,10 +26,9 @@ The wake word is found on your computer only, whichever recognition service you 
 
 The model learns the word from your voice alone, so other people rarely start it. Each of them needs a word of their own.
 
-- Training needs a graphics card with Vulkan and downloads about 1 GB once. It took 12 to 28 minutes on an RTX 3070 next to other work, the only card on which it was tried.
+- Training needs a graphics card with Vulkan and downloads about 0.8 GB once. It took 12 to 28 minutes on an RTX 3070 next to other work, the only card on which it was tried.
 - Languages: Chinese, English, French, German, Italian, Japanese, Korean, Portuguese, Russian, Spanish. Only Korean was tried, with one word and one voice.
-- There the word was found in 38 of 40 tests, also quiet, in a room, with noise and next to somebody else who talks. Words that differ in one sound started it in 26 of 180 tests, and in 37 without the recordings of other words. For these tests the voice was synthetic.
-- For Chinese, English, Japanese and Korean, a second model checks each hit against similar words. In other languages they start it more often.
+- There the word was found in 37 of 40 tests, also quiet, in a room, with noise and next to somebody else who talks. Similar words and other sentences started nothing in 40 tests, and neither did 0.6 hours of other people and noise. The tests used 16 recordings that the training did not hear, made at the same time as the others. Ten recordings of another day, about 20 dB quieter, were all missed, so record the word as you will say it.
 - The window shows the numbers of your own word after the training.
 
 ## Speech recognition
@@ -193,4 +192,4 @@ The local models recognize whole recordings. `sorime-local` finds the pauses, re
 
 [MIT](LICENSE)
 
-What the training downloads has its own licenses: the LiveKit wake word encoder and Omnilingual ASR (Apache 2.0), voices of Common Voice (CC0), noise of the DNS Challenge (CC BY 4.0) and SenseVoice (FunASR model license).
+What the training downloads has its own licenses: the LiveKit wake word encoder and Omnilingual ASR (Apache 2.0), voices of Common Voice (CC0) and noise of the DNS Challenge (CC BY 4.0).

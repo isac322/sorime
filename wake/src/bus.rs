@@ -81,7 +81,7 @@ impl Service {
     }
 
     #[zbus(signal)]
-    async fn heard(emitter: &SignalEmitter<'_>, accepted: bool) -> zbus::Result<()>;
+    async fn heard(emitter: &SignalEmitter<'_>) -> zbus::Result<()>;
 }
 
 /// What a program on the bus asked for.
@@ -135,8 +135,8 @@ impl Bus {
         let _ = service.level_changed(emitter).await;
     }
 
-    pub async fn heard(&self, accepted: bool) {
-        let _ = Service::heard(self.service.signal_emitter(), accepted).await;
+    pub async fn heard(&self) {
+        let _ = Service::heard(self.service.signal_emitter()).await;
     }
 
     pub fn watch(&mut self, name: String, on: bool) {

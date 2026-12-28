@@ -114,8 +114,7 @@ impl Corpus {
                 (place(&sound, end, at), Some(at as usize))
             }
             WORD..SPEECH_FROM => {
-                let other = self.others.is_empty() || rng.random_bool(OTHER_SPEECH);
-                let (sound, end) = if other {
+                let (sound, end) = if rng.random_bool(OTHER_SPEECH) {
                     let talk = to_f32(&self.talk[rng.random_range(0..self.talk.len())]);
                     let end = talk.len();
                     change_speed(rng, talk, end)

@@ -65,9 +65,9 @@ pub mod qobject {
         #[qproperty(QString, error)]
         type Voice = super::VoiceRust;
 
-        /// A wake word was heard. Not accepted: it was a similar word.
+        /// The wake word was heard.
         #[qsignal]
-        fn heard(self: Pin<&mut Self>, accepted: bool);
+        fn heard(self: Pin<&mut Self>);
         /// A sentence was recorded and stored.
         #[qsignal]
         fn recorded(self: Pin<&mut Self>);
@@ -100,8 +100,6 @@ pub mod qobject {
         fn stop_recording(self: Pin<&mut Self>);
         #[qinvokable]
         fn remove_last_recording(self: Pin<&mut Self>, id: &QString, with_word: bool);
-        #[qinvokable]
-        fn has_second_look(&self, language: &QString) -> bool;
         /// Bytes that a training of this word has to download first.
         #[qinvokable]
         fn download_size(&self, id: &QString) -> f64;
@@ -315,7 +313,7 @@ impl qobject::Voice {
                 self.set_message(QString::from(&message));
             }
             State::Level(level) => self.set_level(level),
-            State::Heard(accepted) => self.heard(accepted),
+            State::Heard => self.heard(),
         }
     }
 
@@ -426,10 +424,6 @@ impl qobject::Voice {
             }
             self.set_words(QString::from(&words()));
         }
-    }
-
-    fn has_second_look(&self, language: &QString) -> bool {
-        models::has_second_look(&language.to_string())
     }
 
     fn download_size(&self, id: &QString) -> f64 {

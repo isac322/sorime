@@ -24,7 +24,7 @@ use std::{
 
 const STEPS: usize = 2500;
 const ROOMS: usize = 256;
-/// With fewer recordings of the word the detector would find only those.
+/// With fewer recordings of a kind the detector would know only those.
 const LEAST: usize = 10;
 /// Of the sound of other people and of the noise, in percent. The rest calibrates and measures.
 const LEARNED: usize = 85;
@@ -83,8 +83,8 @@ fn own(entry: &Entry) -> Result<(Vec<Clip>, Vec<Clip>), String> {
         };
         others.push(Clip { sound: sound::to_i16(&sound), end: similar.unwrap_or(sound.len()) });
     }
-    if words.len() < LEAST {
-        return Err(tr("There are too few recordings of the word. Record it more often."));
+    if words.len().min(others.len()) < LEAST {
+        return Err(tr("There are too few recordings. Record more of both parts."));
     }
     Ok((words, others))
 }

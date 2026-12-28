@@ -5450,9 +5450,7 @@ version = "0.3.0"
 dependencies = [
  "futures-util",
  "ksni",
- "libc",
  "ort",
- "rustfft",
  "sorime",
  "tokio",
  "zbus",
