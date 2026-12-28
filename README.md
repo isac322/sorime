@@ -28,7 +28,8 @@ The model learns the word from your voice alone, so other people rarely start it
 
 - Training needs a graphics card with Vulkan and downloads about 0.8 GB once. It took 12 to 28 minutes on an RTX 3070 next to other work, the only card on which it was tried.
 - Languages: Chinese, English, French, German, Italian, Japanese, Korean, Portuguese, Russian, Spanish. Only Korean was tried, with one word and one voice.
-- There the word was found in 37 of 40 tests, also quiet, in a room, with noise and next to somebody else who talks. Similar words and other sentences started nothing in 40 tests, and neither did 0.6 hours of other people and noise. The tests used 16 recordings that the training did not hear, made at the same time as the others. Ten recordings of another day, about 20 dB quieter, were all missed, so record the word as you will say it.
+- There, after 40 recordings of each kind, the word was found in 50 of 50 tests, also quiet, in a room, with noise and next to somebody else who talks. Similar words and other sentences started nothing in 50 tests, and neither did 0.6 hours of other people and noise. The tests used 20 recordings that the training did not hear, made at the same times as the others.
+- Record the word as loudly and as quietly as you will say it. A first model, without quiet recordings, missed all ten that were about 20 dB quieter. **Improve it** adds recordings to a word.
 - The window shows the numbers of your own word after the training.
 
 ## Speech recognition
