@@ -16,11 +16,10 @@ cxx-qt-lib-extras = "0.10"
 futures-util = { version = "0.3", default-features = false }
 libc = "0.2"
 sorime = { path = "../dictate" }
-serde = { version = "1", features = ["derive"] }
 serde_json = "1"
 toml = "1"
 tokio = { version = "1", features = ["rt"] }
-zbus = { version = "6", default-features = false, features = ["tokio", "comms", "proxy"] }
+zbus = { version = "6", default-features = false, features = ["tokio", "proxy"] }
 
 [build-dependencies]
 cxx-qt-build = "0.10"

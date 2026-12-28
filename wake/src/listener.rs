@@ -31,6 +31,7 @@ struct Hit {
 pub struct Listener {
     detector: Detector,
     threshold: f32,
+    /// With the lowest margin that it accepts.
     second_look: Option<(Verifier, f32)>,
     /// The last pieces and their scores.
     sound: VecDeque<([i16; CHUNK], f32)>,
@@ -39,11 +40,6 @@ pub struct Listener {
 }
 
 impl Listener {
-    /// `threshold` is for the score of the detector, and the number of the verifier for its margin.
-    pub fn new(detector: Detector, threshold: f32, second_look: Option<(Verifier, f32)>) -> Self {
-        Self { detector, threshold, second_look, sound: VecDeque::with_capacity(KEPT + 1), hit: None, resting: 0 }
-    }
-
     /// None if the word is not trained, or in a way that is unknown here.
     pub fn open(word: &Entry) -> Result<Option<Self>, String> {
         let (Some(trained), Some(model)) = (&word.trained, word.model()) else { return Ok(None) };
@@ -54,7 +50,9 @@ impl Listener {
             },
             None => None,
         };
-        Ok(Some(Self::new(Detector::open(&model)?, trained.threshold, second_look)))
+        let detector = Detector::open(&model)?;
+        let sound = VecDeque::with_capacity(KEPT + 1);
+        Ok(Some(Self { detector, threshold: trained.threshold, second_look, sound, hit: None, resting: 0 }))
     }
 
     /// Forgets everything it heard.
@@ -83,14 +81,13 @@ impl Listener {
             self.hit = Some(Hit { age: rise.saturating_sub(1), wait });
         }
         let Some(hit) = self.hit.take_if(|h| h.wait == 0) else { return Ok(None) };
-        let margin = match &mut self.second_look {
-            Some((verifier, _)) => {
+        let accepted = match &mut self.second_look {
+            Some((verifier, least)) => {
                 let audio: Vec<f32> = self.sound.iter().flat_map(|(s, _)| s).map(|s| f32::from(*s) / 32768.0).collect();
-                Some(verifier.margin(&audio, audio.len().saturating_sub(TAIL))?)
+                verifier.margin(&audio, audio.len() - TAIL)? >= *least
             }
-            None => None,
+            None => true,
         };
-        let accepted = self.second_look.as_ref().zip(margin).is_none_or(|((_, least), margin)| margin >= *least);
         let rest = self.sound.iter().skip(self.sound.len().saturating_sub(hit.age)).flat_map(|(s, _)| *s).collect();
         Ok(Some(Heard { accepted, rest }))
     }

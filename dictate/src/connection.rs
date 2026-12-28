@@ -102,7 +102,7 @@ impl Socket {
         let _ = rustls::crypto::aws_lc_rs::default_provider().install_default();
         let wanted = protocol.request(session, key);
         let mut request = wanted.url.as_str().into_client_request().map_err(refused)?;
-        for (name, value) in wanted.headers {
+        if let Some((name, value)) = wanted.header {
             let mut value = HeaderValue::from_str(&value).map_err(refused)?;
             value.set_sensitive(true);
             request.headers_mut().insert(HeaderName::from_static(name), value);
@@ -198,7 +198,6 @@ impl Connection {
                         Event::Ready => return Ok(()),
                         Event::Send(message) => connection.answer(message).await?,
                         Event::Refused(m) => return Err(Error::Refused(m)),
-                        // Before the start it is about the settings.
                         Event::Lost(m) => return Err(Error::Lost(m)),
                         _ => {}
                     }
@@ -281,10 +280,7 @@ impl Connection {
                 })
                 .await;
             }
-            Self::Worker(mut w) => {
-                w.input = None;
-                let _ = w.child.kill().await;
-            }
+            Self::Worker(mut w) => drop(w.child.kill().await),
         }
     }
 }

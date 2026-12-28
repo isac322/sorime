@@ -9,6 +9,7 @@ use sorime::{
     i18n::{self, tr, trf},
     languages,
     models::Job,
+    text,
     vad::{self, Change, Pauses},
 };
 use std::{
@@ -37,10 +38,9 @@ const LONGEST: usize = RATE * 28;
 const CUT_WITHIN: usize = RATE * 8;
 
 fn emit(kind: char, text: &str) {
-    let text = text.split_whitespace().collect::<Vec<_>>().join(" ");
     let mut out = std::io::stdout().lock();
     // The dictation is gone when this fails, and then the input ends too.
-    let _ = writeln!(out, "{kind}{text}").and_then(|()| out.flush());
+    let _ = writeln!(out, "{kind}{}", text::line(text)).and_then(|()| out.flush());
 }
 
 struct Recognizer {
@@ -84,11 +84,11 @@ impl Recognizer {
 
     fn run(&mut self, audio: &[i16]) -> Result<String, Error> {
         let audio: Vec<f32> = audio.iter().map(|s| f32::from(*s) / 32768.0).collect();
-        let text = self.run_with(&audio, &self.options.clone())?;
+        let text = recognize_once(&mut self.session, &audio, &self.options)?;
         if self.options.language.is_none() && languages::is_foreign(&text, &self.languages) {
-            for language in self.fallbacks.clone() {
-                let options = RunOptions { language: Some(language), ..self.options.clone() };
-                let other = self.run_with(&audio, &options)?;
+            for language in &self.fallbacks {
+                let options = RunOptions { language: Some(language.clone()), ..self.options.clone() };
+                let other = recognize_once(&mut self.session, &audio, &options)?;
                 if !languages::is_foreign(&other, &self.languages) {
                     return Ok(other);
                 }
@@ -96,13 +96,13 @@ impl Recognizer {
         }
         Ok(text)
     }
+}
 
-    fn run_with(&mut self, audio: &[f32], options: &RunOptions) -> Result<String, Error> {
-        match self.session.run(audio, options) {
-            Ok(transcript) => Ok(transcript.text),
-            // Endless repetition, mostly in noise. The text before it is good.
-            Err(e) => e.partial().map(|t| t.text.clone()).ok_or(e),
-        }
+fn recognize_once(session: &mut Session, audio: &[f32], options: &RunOptions) -> Result<String, Error> {
+    match session.run(audio, options) {
+        Ok(transcript) => Ok(transcript.text),
+        // Endless repetition, mostly in noise. The text before it is good.
+        Err(e) => e.partial().map(|t| t.text.clone()).ok_or(e),
     }
 }
 
@@ -234,7 +234,6 @@ fn main() -> ExitCode {
         emit('E', &trf("The local model failed: {}", e));
     }
     // Unloading takes time and frees nothing that the end of the process does not.
-    let _ = std::io::stdout().flush();
     // SAFETY: skips only destructors.
     unsafe { libc::_exit(i32::from(result.is_err())) }
 }

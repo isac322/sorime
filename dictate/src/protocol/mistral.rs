@@ -1,6 +1,6 @@
 //! Realtime transcription of Mistral. Its text only grows. Turns end after a pause.
 
-use super::{Event, Protocol, Query, Request, Utterance, base64, bearer, endpoint, json, string};
+use super::{Event, Protocol, Query, Request, Utterance, base64, endpoint, header, json, string};
 use crate::config::Session;
 use serde_json::{Value, json};
 use tokio_tungstenite::tungstenite::Message;
@@ -47,7 +47,7 @@ impl Protocol for Mistral {
         let mut query = Query::default();
         query.add("model", &session.model);
         let url = endpoint(&session.base_url, "/audio/transcriptions/realtime", &query);
-        Request { url, headers: bearer("Bearer", key) }
+        Request { url, header: header("authorization", "Bearer ", key) }
     }
 
     fn audio(&mut self, data: &[u8]) -> Vec<Message> {

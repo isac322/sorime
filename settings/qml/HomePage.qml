@@ -11,9 +11,9 @@ FormCard.FormCardPage {
     id: page
 
     readonly property bool wake: Voice.mode === "wake"
-    readonly property var words: Voice.words === "" ? [] : JSON.parse(Voice.words)
+    readonly property var words: JSON.parse(Voice.words)
     readonly property var word: words.find(w => w.id === Voice.chosen) ?? null
-    readonly property var provider: (Backend.providers === "" ? [] : JSON.parse(Backend.providers)).find(p => p.id === Backend.provider) ?? null
+    readonly property var provider: JSON.parse(Backend.providers()).find(p => p.id === Backend.provider) ?? null
     readonly property bool recognizerReady: provider !== null && (provider.local ? Backend.modelReady : Backend.hasKey || Backend.apiKeyCommand !== "" || Backend.baseUrl !== "")
     readonly property bool listening: wake && Voice.state === "listening"
     readonly property bool dictating: Voice.state === "dictating"
@@ -27,14 +27,6 @@ FormCard.FormCardPage {
 
     Component.onCompleted: Voice.watch(true, false)
     Component.onDestruction: Voice.watch(false, false)
-
-    Kirigami.InlineMessage {
-        Layout.fillWidth: true
-        Layout.margins: Kirigami.Units.largeSpacing
-        type: Kirigami.MessageType.Error
-        text: Voice.error
-        visible: text !== ""
-    }
 
     RowLayout {
         Layout.alignment: Qt.AlignHCenter
@@ -69,7 +61,6 @@ FormCard.FormCardPage {
     }
 
     ColumnLayout {
-        Layout.fillWidth: true
         Layout.margins: Kirigami.Units.gridUnit
         spacing: Kirigami.Units.largeSpacing
 
@@ -83,7 +74,6 @@ FormCard.FormCardPage {
         Kirigami.Heading {
             Layout.fillWidth: true
             horizontalAlignment: Text.AlignHCenter
-            level: 1
             wrapMode: Text.Wrap
             textFormat: Text.PlainText
             text: {
@@ -228,19 +218,11 @@ FormCard.FormCardPage {
                     }
                 }
                 KQuickControls.KeySequenceItem {
-                    id: keys
                     multiKeyShortcutsAllowed: false
                     onKeySequenceModified: Backend.changeShortcut("" + keySequence)
 
-                    function show() {
-                        keySequence = Backend.shortcut;
-                    }
-                    Component.onCompleted: show()
-                    Connections {
-                        target: Backend
-                        function onShortcutChanged() {
-                            keys.show();
-                        }
+                    Binding on keySequence {
+                        value: Backend.shortcut
                     }
                 }
             }
@@ -283,7 +265,6 @@ FormCard.FormCardPage {
 
         property var word: null
 
-        parent: page.Controls.Overlay.overlay
         title: Backend.tr("Remove “%1”?").arg(word?.text ?? "")
         subtitle: Backend.tr("The trained model and your recordings of it are deleted. This cannot be undone.")
         standardButtons: Kirigami.Dialog.Cancel

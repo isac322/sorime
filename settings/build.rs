@@ -10,14 +10,12 @@ fn main() {
         "qml/Orb.qml",
         "qml/WordCard.qml",
         "qml/ErrorBanner.qml",
-            "qml/InputRow.qml",
             "qml/ListEntry.qml",
         "qml/GeneralPage.qml",
         "qml/RecognitionPage.qml",
             "qml/SettingDelegate.qml",
         "qml/DictionaryPage.qml",
     ]))
-    .crate_include_root(Some("src".into()))
     .files(["src/backend.rs", "src/voice.rs"])
     .build();
 }

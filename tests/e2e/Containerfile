@@ -10,5 +10,5 @@ RUN pacman -Syu --noconfirm --needed \
 COPY ei.c /tmp/
 RUN cc -O1 -Wall -Werror -o /usr/local/bin/ei-inject /tmp/ei.c $(pkg-config --cflags --libs dbus-1 libei-1.0)
 USER e2e
-ENV CARGO_HOME=/cache/cargo PYTHONDONTWRITEBYTECODE=1 LANG=C.UTF-8
+ENV CARGO_HOME=/cache/cargo
 WORKDIR /src

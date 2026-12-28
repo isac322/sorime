@@ -2,7 +2,7 @@ msgid ""
 msgstr ""
 "Project-Id-Version: sorime\n"
 "Report-Msgid-Bugs-To: \n"
-"POT-Creation-Date: 2026-12-27 22:16+0900\n"
+"POT-Creation-Date: 2026-12-28 15:23+0900\n"
 "Language: ko\n"
 "MIME-Version: 1.0\n"
 "Content-Type: text/plain; charset=UTF-8\n"
@@ -308,8 +308,8 @@ msgstr ""
 "연결했고 설정도 받아들여졌습니다. 아래에서 말해 보며 인식을 확인하세요."
 
 #, rust-format
-msgid "Could not connect. {}"
-msgstr "연결하지 못했습니다. {}"
+msgid "Could not start it: {}"
+msgstr "실행하지 못했습니다: {}"
 
 msgid ""
 "The input method cannot change during a dictation. Stop it and choose again."
@@ -323,10 +323,6 @@ msgstr "입력기를 다시 시작하지 못했습니다: {}"
 #, rust-format
 msgid "Could not connect dictation: {}"
 msgstr "받아쓰기를 연결하지 못했습니다: {}"
-
-#, rust-format
-msgid "Could not start it: {}"
-msgstr "실행하지 못했습니다: {}"
 
 msgid ""
 "That was too loud and is distorted. Speak a little further from the "
@@ -352,15 +348,15 @@ msgstr ""
 msgid "There are too few recordings of the word. Record it more often."
 msgstr "호출어 녹음이 너무 적습니다. 더 녹음하세요."
 
+msgid "No wake word can be trained in this language."
+msgstr "이 언어로는 호출어를 학습할 수 없습니다."
+
 msgid ""
 "The graphics card has too little free memory. Close other programs that use "
 "it, and start the training again to continue."
 msgstr ""
 "그래픽 카드의 남은 메모리가 부족합니다. 그래픽 카드를 쓰는 다른 프로그램을 닫"
 "고 다시 시작하면 이어서 학습합니다."
-
-msgid "No wake word can be trained in this language."
-msgstr "이 언어로는 호출어를 학습할 수 없습니다."
 
 msgid "Another wake word is being trained. Wait until it is finished."
 msgstr "다른 호출어를 학습하고 있습니다. 끝날 때까지 기다려 주세요."
@@ -982,9 +978,6 @@ msgstr "이어서 학습"
 
 msgid "Start the training"
 msgstr "학습 시작"
-
-msgid "Another word is being trained. This one can start after it."
-msgstr "다른 호출어를 학습하고 있습니다. 끝나면 시작할 수 있습니다."
 
 msgid "Say “%1” a few times"
 msgstr "“%1” 하고 몇 번 불러 보세요"

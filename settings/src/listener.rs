@@ -48,16 +48,8 @@ pub enum State {
     Heard(bool),
 }
 
-pub struct Handle(mpsc::UnboundedSender<Command>);
-
-impl Handle {
-    pub fn ask(&self, command: Command) {
-        let _ = self.0.send(command);
-    }
-}
-
 /// Reports what the listener does until the window is closed.
-pub fn connect(show: impl Fn(State) + Send + 'static) -> Handle {
+pub fn connect(show: impl Fn(State) + Send + 'static) -> mpsc::UnboundedSender<Command> {
     let (sender, commands) = mpsc::unbounded_channel();
     thread::spawn(move || {
         let runtime = tokio::runtime::Builder::new_current_thread().enable_all().build();
@@ -65,7 +57,7 @@ pub fn connect(show: impl Fn(State) + Send + 'static) -> Handle {
             eprintln!("no connection to sorime-wake: {e}");
         }
     });
-    Handle(sender)
+    sender
 }
 
 async fn follow(mut commands: mpsc::UnboundedReceiver<Command>, show: impl Fn(State)) -> zbus::Result<()> {
@@ -146,7 +138,7 @@ pub fn autostart(on: bool, program: &Path) -> io::Result<()> {
     }
     fs::create_dir_all(file.parent().expect("a file is in a directory"))?;
     let exec = program.display().to_string().replace('\\', r"\\").replace('"', r#"\""#);
-    let entry = format!("[Desktop Entry]\nType=Application\nName=Sorime\nIcon=audio-input-microphone\nExec=\"{exec}\"\nX-KDE-autostart-phase=2\n");
+    let entry = format!("[Desktop Entry]\nType=Application\nName=Sorime\nIcon=audio-input-microphone\nExec=\"{exec}\"\n");
     fs::write(file, entry)?;
     // A second one ends by itself.
     let mut child = Process::new(program).stdin(Stdio::null()).spawn()?;

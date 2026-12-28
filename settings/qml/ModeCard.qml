@@ -33,7 +33,6 @@ Controls.AbstractButton {
         spacing: Kirigami.Units.largeSpacing
 
         RowLayout {
-            Layout.fillWidth: true
             spacing: Kirigami.Units.largeSpacing
 
             Kirigami.Icon {
@@ -99,7 +98,6 @@ Controls.AbstractButton {
             RowLayout {
                 required property var modelData
 
-                Layout.fillWidth: true
                 spacing: Kirigami.Units.largeSpacing
 
                 Kirigami.Icon {

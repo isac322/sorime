@@ -74,19 +74,20 @@ fn minutes(all: impl Iterator<Item = Vec<f32>>) -> Vec<Vec<f32>> {
 /// Clean, far away, in a room, with noise and with another person who talks.
 fn places(sound: &[f32], rng: &mut StdRng, noise: &[i16], talk: &[i16]) -> Vec<Vec<f32>> {
     let clean = alone(sound);
-    let mut other = |all: &[i16], below| {
+    let mut other = |all: &[i16]| {
         let start = rng.random_range(0..=all.len().saturating_sub(clean.len()));
-        Some(Other { sound: to_f32(&all[start..]).into_iter().take(clean.len()).collect(), below })
+        let end = all.len().min(start + clean.len());
+        Some(Other { sound: to_f32(&all[start..end]), below: 10.0 })
     };
-    let (noise, talk) = (other(noise, 10.0), other(talk, 10.0));
+    let (noise, talk) = (other(noise), other(talk));
     let rooms = [room(rng)];
     let decibels = |amplitude: f32| 20.0 * amplitude.log10();
-    let plain = Recipe { level: decibels(LEVEL), ..Recipe::default() };
+    let plain = || Recipe { level: decibels(LEVEL), ..Recipe::default() };
     let recipes = [
-        Recipe { level: decibels(LEVEL * 0.03), ..plain.clone() },
-        Recipe { room: Some(0), ..plain.clone() },
-        Recipe { noise, ..plain.clone() },
-        Recipe { noise: talk, ..plain },
+        Recipe { level: decibels(LEVEL * 0.03), ..plain() },
+        Recipe { room: Some(0), ..plain() },
+        Recipe { noise, ..plain() },
+        Recipe { noise: talk, ..plain() },
     ];
     let mut all: Vec<_> = recipes.iter().map(|r| r.apply(clean.clone(), &rooms)).collect();
     all.push(clean);
@@ -135,10 +136,10 @@ pub fn measure(mut entry: Entry, work: Work) -> Result<(), String> {
         scores.extend(part?);
         steps.show(scores.len() as u64);
     }
-    let of = |kinds: &'static [Find]| tests.iter().zip(&scores).filter(|(t, _)| kinds.contains(&t.kind));
+    let of = |kind: Find| tests.iter().zip(&scores).filter(move |(t, _)| t.kind == kind);
     let hours = |kind| of(kind).map(|(t, _)| t.sound.len()).sum::<usize>() as f32 / 3600.0 / SECOND as f32;
-    let alarms = |threshold| of(&[Find::Tune]).map(|(_, s)| hits(s, threshold).len()).sum::<usize>() as f32;
-    let allowed = (PER_HOUR * hours(&[Find::Tune])).round();
+    let alarms = |threshold| of(Find::Tune).map(|(_, s)| hits(s, threshold).len()).sum::<usize>() as f32;
+    let allowed = (PER_HOUR * hours(Find::Tune)).round();
     let threshold = (30..95).map(|t| t as f32 / 100.0).find(|t| alarms(*t) <= allowed).unwrap_or(0.95);
 
     let mut verifier = Verifier::open(&entry.word)?;
@@ -168,9 +169,9 @@ pub fn measure(mut entry: Entry, work: Work) -> Result<(), String> {
         others_found: others_found as u32,
         others_total: others_total as u32,
         false_alarms: found(Find::Other).2 as u32,
-        hours: f64::from(hours(&[Find::Other])),
+        hours: f64::from(hours(Find::Other)),
     };
-    eprintln!("tuned with {:.1} h, threshold {threshold} margin {margin:?} {measured:?}", hours(&[Find::Tune]));
+    eprintln!("tuned with {:.1} h, threshold {threshold} margin {margin:?} {measured:?}", hours(Find::Tune));
     if own_found == 0 {
         return Err(tr("The trained model does not find the word. Start the training again, or choose another word."));
     }

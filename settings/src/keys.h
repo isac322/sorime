@@ -1,16 +1,12 @@
 #pragma once
 
 #include <QKeySequence>
-#include <QList>
 #include <QString>
 
-inline QList<qint32> keyCodes(const QString &text)
+inline qint32 keyCode(const QString &text)
 {
-    QList<qint32> codes;
     const auto sequence = QKeySequence::fromString(text, QKeySequence::NativeText);
-    for (int i = 0; i < sequence.count(); ++i)
-        codes.append(sequence[i].toCombined());
-    return codes;
+    return sequence.isEmpty() ? 0 : sequence[0].toCombined();
 }
 
 inline QString keyText(qint32 code)

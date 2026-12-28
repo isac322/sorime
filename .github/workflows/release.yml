@@ -18,6 +18,10 @@ on:
 
 permissions:
   contents: read
+concurrency:
+  # Not the name of the workflow: check.yml uses it, and would get the same one from here.
+  group: dist-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 jobs:
   tag:
@@ -106,7 +110,8 @@ jobs:
           # The notes name exactly the files of the release.
           diff <(grep -oE 'sorime-[0-9][^ `*]*\.tar\.gz' ../notes.md | sort -u) <(printf '%s\n' *.tar.gz | sort)
           sha256sum -- *.tar.gz | tee SHA256SUMS
-      - uses: actions/upload-artifact@v4
+      - if: github.event_name == 'push'
+        uses: actions/upload-artifact@v4
         with:
           name: release
           path: |
@@ -116,7 +121,7 @@ jobs:
 
   publish:
     needs: notes
-    if: ${{ github.event_name == 'push' && !failure() && !cancelled() }}
+    if: github.event_name == 'push'
     runs-on: ubuntu-latest
     permissions:
       contents: write

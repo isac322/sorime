@@ -89,14 +89,14 @@ Gemini, OpenAI, 로컬 모델은 실제 음성으로 시험했습니다. 나머�
 
 - KDE Plasma 6 (Wayland). 다른 데스크톱은 지원하지 않습니다.
 - KWin이 실행할 수 있는 입력기. [kime](https://github.com/Riey/kime)와 fcitx5(한글, 일본어)로 시험했습니다. 다른 입력기도 될 수 있습니다.
-- 실행: PipeWire(`pw-record`), `pactl`, `notify-send`, `wl-copy`, `kde-inhibit`, Kirigami, Kirigami Addons, KDeclarative, QQC2 Desktop Style
+- 실행: PipeWire(`pw-record`, `pw-dump`), `notify-send`, `secret-tool`, `wl-copy`, `kde-inhibit`, `kreadconfig6`, `kwriteconfig6`, Kirigami, Kirigami Addons, KDeclarative, QQC2 Desktop Style
 - 빌드: Rust 1.91 이상, C++ 컴파일러, Qt 6 개발 파일, gettext
 - 로컬 모델까지 빌드: CMake, 그래픽 카드를 쓰려면 Vulkan 헤더와 `glslc`
 
 Arch Linux:
 
 ```sh
-sudo pacman -S --needed base-devel rust qt6-base qt6-declarative kirigami kirigami-addons kdeclarative qqc2-desktop-style kde-cli-tools pipewire-audio libpulse libnotify wl-clipboard libsecret cmake vulkan-headers spirv-headers shaderc vulkan-icd-loader
+sudo pacman -S --needed base-devel rust qt6-base qt6-declarative kirigami kirigami-addons kdeclarative qqc2-desktop-style kde-cli-tools pipewire-audio libnotify wl-clipboard libsecret cmake vulkan-headers spirv-headers shaderc vulkan-icd-loader
 ```
 
 호출어 학습 기능은 기본값인 `LOCAL=vulkan`일 때만 빌드됩니다. 빌드할 때 ONNX Runtime을 내려받습니다.
@@ -110,10 +110,10 @@ Debian 13, Ubuntu 26.04, Fedora, openSUSE Tumbleweed, Arch Linux와, Plasma 6이
 1. Sorime가 쓰는 프로그램을 설치합니다. 대부분은 Plasma에 들어 있습니다.
 
 ```sh
-sudo apt install qml6-module-org-kde-desktop qml6-module-org-kde-kirigami qml6-module-org-kde-kirigamiaddons-formcard qml6-module-org-kde-kquickcontrols libqt6widgets6 libvulkan1 kde-cli-tools libkf6config-bin libnotify-bin libsecret-tools pipewire-bin pulseaudio-utils wl-clipboard   # Debian 13, Ubuntu 26.04
-sudo dnf install kf6-qqc2-desktop-style kf6-kirigami kf6-kirigami-addons kf6-kdeclarative qt6-qtdeclarative vulkan-loader kde-cli-tools kf6-kconfig libnotify libsecret pipewire-utils pulseaudio-utils wl-clipboard   # Fedora
-sudo zypper install kf6-qqc2-desktop-style kf6-kirigami-imports kirigami-addons6 kf6-kdeclarative-imports libQt6Widgets6 libvulkan1 kde-cli-tools6 kf6-kconfig libnotify-tools secret-tool pipewire-tools pulseaudio-utils wl-clipboard   # openSUSE Tumbleweed
-sudo pacman -S --needed qqc2-desktop-style kirigami kirigami-addons kdeclarative vulkan-icd-loader kde-cli-tools kconfig libnotify libsecret pipewire-audio libpulse wl-clipboard   # Arch Linux
+sudo apt install qml6-module-org-kde-desktop qml6-module-org-kde-kirigami qml6-module-org-kde-kirigamiaddons-formcard qml6-module-org-kde-kquickcontrols libqt6widgets6 libvulkan1 kde-cli-tools libkf6config-bin libnotify-bin libsecret-tools pipewire-bin wl-clipboard   # Debian 13, Ubuntu 26.04
+sudo dnf install kf6-qqc2-desktop-style kf6-kirigami kf6-kirigami-addons kf6-kdeclarative qt6-qtdeclarative vulkan-loader kde-cli-tools kf6-kconfig libnotify libsecret pipewire-utils wl-clipboard   # Fedora
+sudo zypper install kf6-qqc2-desktop-style kf6-kirigami-imports kirigami-addons6 kf6-kdeclarative-imports libQt6Widgets6 libvulkan1 kde-cli-tools6 kf6-kconfig libnotify-tools secret-tool pipewire-tools wl-clipboard   # openSUSE Tumbleweed
+sudo pacman -S --needed qqc2-desktop-style kirigami kirigami-addons kdeclarative vulkan-icd-loader kde-cli-tools kconfig libnotify libsecret pipewire-audio wl-clipboard   # Arch Linux
 ```
 
 2. 최신 [릴리즈](https://github.com/isac322/sorime/releases/latest)에서 프로세서에 맞는 파일을 내려받습니다. AMD와 Intel은 `x86_64`, 64비트 ARM은 `aarch64`입니다. `uname -m`으로 알 수 있습니다.

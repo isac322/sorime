@@ -23,7 +23,6 @@ use std::{
 };
 
 const STEPS: usize = 2500;
-const SEED: u64 = 0;
 const ROOMS: usize = 256;
 /// With fewer recordings of the word the detector would find only those.
 const LEAST: usize = 10;
@@ -42,16 +41,11 @@ fn split<T>(mut all: Vec<T>) -> (Vec<T>, Vec<T>) {
     (all, rest)
 }
 
-fn join(all: Vec<Vec<i16>>) -> Pool<i16> {
-    Pool(all.concat())
-}
-
 type Sounds = Vec<Vec<i16>>;
 
 /// Noise that the training uses, and noise that it does not.
 pub fn noises() -> Result<(Sounds, Sounds), String> {
-    let all = sound::noises(models::model(NOISE).expect("a file of the training"))?;
-    Ok(split(all.iter().map(|n| sound::to_i16(n)).collect()))
+    Ok(split(sound::noises(models::model(NOISE).expect("a file of the training"))?))
 }
 
 /// What people say in one language, for the training and not for it. The word is not in it.
@@ -64,7 +58,7 @@ pub fn speech_of(word: &Word, voices: &Voices) -> Result<(Sounds, Sounds), Strin
 /// A recording of the user, and what he read.
 fn recording(path: &Path) -> Option<(Vec<f32>, String)> {
     let sound = sound::read(path).filter(|s| !s.is_empty())?;
-    Some((sound, fs::read_to_string(path.with_extension("txt")).unwrap_or_default()))
+    Some((sound, fs::read_to_string(path.with_extension("txt")).ok()?))
 }
 
 /// The recordings of the user, with the word and without it.
@@ -77,7 +71,7 @@ fn own(entry: &Entry) -> Result<(Vec<Clip>, Vec<Clip>), String> {
     let (mut words, mut others) = (Vec::new(), Vec::new());
     for (sound, text) in part(entry.recordings(), false).filter_map(|p| recording(&p)) {
         let word = &entry.word.text;
-        if let Some(end) = end(&sound, if text.trim().is_empty() { word } else { &text }, word)? {
+        if let Some(end) = end(&sound, &text, word)? {
             words.push(Clip { sound: sound::to_i16(&sound), end });
         }
     }
@@ -110,8 +104,8 @@ fn corpus(entry: &Entry) -> Result<(Corpus, Surroundings), String> {
     let (noise, other_noise) = noises()?;
     let mut rng = StdRng::seed_from_u64(2);
     let mut rooms = || (0..ROOMS).map(|_| room(&mut rng)).collect();
-    let around = Surroundings { rooms: rooms(), noise: join(noise), speech: join(speech) };
-    let other = Surroundings { rooms: rooms(), noise: join(other_noise), speech: join(other_speech) };
+    let around = Surroundings { rooms: rooms(), noise: Pool(noise.concat()), speech: Pool(speech.concat()) };
+    let other = Surroundings { rooms: rooms(), noise: Pool(other_noise.concat()), speech: Pool(other_speech.concat()) };
     eprintln!(
         "{} recordings of the word, {} without it, {} sentences of others, {:.1} h of speech, {:.1} h of noise",
         words.len(),
@@ -149,7 +143,7 @@ pub fn learn(entry: &Entry, work: &Work, parts: usize) -> Result<(), String> {
         steps.get_or_insert_with(|| Steps::new(Stage::Train, done as u64 - 1, STEPS as u64)).show(done as u64);
         !is_stopped()
     };
-    let Some(trained) = fit::train(&start, &corpus, (STEPS, SEED, parts), &device, &work.learned(), each)? else { return Ok(()) };
+    let Some(trained) = fit::train(&start, &corpus, (STEPS, parts), &device, &work.learned(), each)? else { return Ok(()) };
     stop_orderly(false);
     let zero = fit::calibrate(&trained, &other, PER_HOUR, &device)?;
     let new = work.model().with_extension("new");

@@ -45,7 +45,7 @@ impl Setting {
 }
 
 #[derive(PartialEq)]
-pub enum Languages {
+enum Languages {
     /// Any number of languages, mixed freely.
     Many,
     /// One language at most. With more of them the model detects the language.
@@ -61,7 +61,7 @@ pub struct Provider {
     pub key_page: &'static str,
     /// See `default_model`.
     pub models: &'static [&'static str],
-    pub languages: Languages,
+    languages: Languages,
     settings: &'static [Setting],
     /// Number of dictionary words that are sent.
     words: usize,

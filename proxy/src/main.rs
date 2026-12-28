@@ -39,10 +39,8 @@ use std::{
 use wl_proxy::{
     baseline::Baseline,
     client::ClientHandler,
-    global_mapper::GlobalMapper,
     object::{Object, ObjectRcUtils},
     protocols::{
-        ObjectInterface,
         input_method_unstable_v1::{
             zwp_input_method_context_v1::{ZwpInputMethodContextV1, ZwpInputMethodContextV1Handler},
             zwp_input_method_v1::{ZwpInputMethodV1, ZwpInputMethodV1Handler},
@@ -75,30 +73,19 @@ struct Display(Shared);
 
 impl WlDisplayHandler for Display {
     fn handle_get_registry(&mut self, slf: &Rc<WlDisplay>, registry: &Rc<WlRegistry>) {
-        registry.set_handler(Registry { overlay: self.0.clone(), globals: GlobalMapper::default() });
+        registry.set_handler(Registry(self.0.clone()));
         slf.send_get_registry(registry);
     }
 }
 
-struct Registry {
-    overlay: Shared,
-    globals: GlobalMapper,
-}
+struct Registry(Shared);
 
 impl WlRegistryHandler for Registry {
-    fn handle_global(&mut self, slf: &Rc<WlRegistry>, name: u32, interface: ObjectInterface, version: u32) {
-        self.globals.forward_global(slf, name, interface, version);
-    }
-
-    fn handle_global_remove(&mut self, slf: &Rc<WlRegistry>, name: u32) {
-        self.globals.forward_global_remove(slf, name);
-    }
-
     fn handle_bind(&mut self, slf: &Rc<WlRegistry>, name: u32, id: Rc<dyn Object>) {
         if let Some(im) = id.try_downcast::<ZwpInputMethodV1>() {
-            im.set_handler(Method(self.overlay.clone()));
+            im.set_handler(Method(self.0.clone()));
         }
-        self.globals.forward_bind(slf, name, &id);
+        slf.send_bind(name, id);
     }
 }
 

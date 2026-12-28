@@ -8,8 +8,6 @@ const HEADS: usize = 4;
 const LEFT: i64 = 32;
 /// Frames that the head sees.
 pub const CONTEXT: usize = 16;
-/// Samples per frame.
-pub const FRAME: usize = 1280;
 /// Part of the values that a training step leaves out.
 const DROPOUT: f64 = 0.1;
 

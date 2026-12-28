@@ -1,6 +1,6 @@
 //! Streaming speech to text of xAI.
 
-use super::{Event, Protocol, Query, Request, Utterance, bearer, endpoint, json, string};
+use super::{Event, Protocol, Query, Request, Utterance, endpoint, header, json, string};
 use crate::config::Session;
 use serde_json::{Value, json};
 use tokio_tungstenite::tungstenite::Message;
@@ -32,7 +32,7 @@ impl Protocol for Xai {
         }
         // The server refuses longer terms.
         query.add_all("keyterm", session.words.iter().filter(|w| w.chars().count() <= 50));
-        Request { url: endpoint(&session.base_url, "/stt", &query), headers: bearer("Bearer", key) }
+        Request { url: endpoint(&session.base_url, "/stt", &query), header: header("authorization", "Bearer ", key) }
     }
 
     fn audio(&mut self, data: &[u8]) -> Vec<Message> {
@@ -55,13 +55,7 @@ impl Protocol for Xai {
                 }
                 self.locked.take().into_iter().collect()
             }
-            "transcript.partial" => {
-                let shown = self.locked.with(text);
-                if is("is_final") {
-                    self.locked.push(text);
-                }
-                if shown.is_empty() { vec![] } else { vec![Event::Interim(shown)] }
-            }
+            "transcript.partial" => self.locked.hear(text, is("is_final")),
             "transcript.done" => self.locked.take().into_iter().chain([Event::Done]).collect(),
             "error" => vec![Event::Lost(string(&message, "message").into())],
             _ => Vec::new(),

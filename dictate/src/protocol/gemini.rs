@@ -1,6 +1,6 @@
 //! Gemini Live API in transcription mode.
 
-use super::{Event, Protocol, Query, Request, base64, endpoint, json, string};
+use super::{Event, Protocol, Query, Request, base64, endpoint, header, json, string};
 use crate::{config::Session, languages};
 use serde_json::{Value, json};
 use std::time::Duration;
@@ -46,8 +46,7 @@ impl Gemini {
 
 impl Protocol for Gemini {
     fn request(&self, session: &Session, key: &str) -> Request {
-        let headers = if key.is_empty() { vec![] } else { vec![("x-goog-api-key", key.to_owned())] };
-        Request { url: endpoint(&session.base_url, PATH, &Query::default()), headers }
+        Request { url: endpoint(&session.base_url, PATH, &Query::default()), header: header("x-goog-api-key", "", key) }
     }
 
     /// The server closes a connection after 10 minutes.

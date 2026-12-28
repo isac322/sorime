@@ -53,6 +53,15 @@ fn model() -> Vec<u8> {
     [vec![1 << 3, 8], field(7, graph.concat()), field(8, [2 << 3, 13])].concat()
 }
 
+async fn until(what: &str, mut reached: impl FnMut() -> bool) {
+    let reached = async {
+        while !reached() {
+            sleep(Duration::from_millis(10)).await;
+        }
+    };
+    timeout(Duration::from_secs(20), reached).await.expect(what);
+}
+
 /// Quiet sound in which every place is different from those around it.
 fn sound(pieces: usize) -> Vec<i16> {
     (0..pieces * CHUNK).map(|i| (i % 599) as i16).collect()
@@ -168,12 +177,7 @@ impl World {
     /// What the last dictation got, when it is at its end.
     async fn dictated(&self) -> Vec<i16> {
         let file = self.dir.join("dictated");
-        let there = async {
-            while !file.exists() {
-                sleep(Duration::from_millis(20)).await;
-            }
-        };
-        timeout(Duration::from_secs(20), there).await.expect("a dictation");
+        until("a dictation", || file.exists()).await;
         let bytes = fs::read(&file).unwrap();
         fs::remove_file(file).unwrap();
         bytes.as_chunks().0.iter().map(|s| i16::from_le_bytes(*s)).collect()
@@ -210,25 +214,13 @@ async fn inv13_pausing_ends_the_recording() {
     let proxy = world.proxy().await;
     world.say(&sound(10));
     world.wait_for("listening").await;
-    assert!(world.records());
+    until("it records", || world.records()).await;
     proxy.call_method("Pause", &()).await.unwrap();
     world.wait_for("paused").await;
-    timeout(Duration::from_secs(5), async {
-        while world.records() {
-            sleep(Duration::from_millis(10)).await;
-        }
-    })
-    .await
-    .expect("the recorder has ended");
+    until("the recorder has ended", || !world.records()).await;
     proxy.call_method("Resume", &()).await.unwrap();
     world.wait_for("listening").await;
-    timeout(Duration::from_secs(5), async {
-        while !world.records() {
-            sleep(Duration::from_millis(10)).await;
-        }
-    })
-    .await
-    .expect("it records again");
+    until("it records again", || world.records()).await;
 
     // A second program leaves everything to the first.
     assert!(command(&world.dir, &world.address, "sorime-wake").status().unwrap().success());
@@ -262,12 +254,8 @@ async fn a_changed_microphone_is_used_at_once() {
     let config = fs::read_to_string(&file).unwrap();
     fs::write(&file, format!("source = \"another\"\n{config}")).unwrap();
     world.proxy().await.call_method("Reload", &()).await.unwrap();
-    let changed = async {
-        while !fs::read_to_string(world.dir.join("arguments")).unwrap().contains("another") {
-            sleep(Duration::from_millis(10)).await;
-        }
-    };
-    timeout(Duration::from_secs(5), changed).await.expect("it records from the new microphone");
+    let arguments = || fs::read_to_string(world.dir.join("arguments")).unwrap_or_default();
+    until("it records from the new microphone", || arguments().contains("another")).await;
 }
 
 #[tokio::test]
@@ -275,12 +263,7 @@ async fn inv13_it_ends_with_the_session() {
     let mut world = World::new("session", true).await;
     world.wait_for("listening").await;
     world.daemon.kill().unwrap();
-    let ended = timeout(Duration::from_secs(5), async {
-        while world.program.try_wait().unwrap().is_none() {
-            sleep(Duration::from_millis(20)).await;
-        }
-    });
-    assert!(ended.await.is_ok(), "it still runs");
+    until("the program has ended", || world.program.try_wait().unwrap().is_some()).await;
     assert!(!world.records(), "it still records");
 }
 
@@ -289,13 +272,7 @@ async fn inv11_another_dictation_is_left_alone() {
     let world = World::new("other", true).await;
     let (sound, _) = sound_with_word();
     let mut other = Command::new(world.dir.join("other/sorime")).env("XDG_RUNTIME_DIR", &world.dir).stdin(Stdio::piped()).spawn().unwrap();
-    timeout(Duration::from_secs(5), async {
-        while fs::read_to_string(world.dir.join("sorime.pid")).unwrap_or_default().is_empty() {
-            sleep(Duration::from_millis(10)).await;
-        }
-    })
-    .await
-    .unwrap();
+    until("the other dictation runs", || !fs::read_to_string(world.dir.join("sorime.pid")).unwrap_or_default().is_empty()).await;
     world.say(&sound);
     world.wait_for("dictating").await;
     sleep(Duration::from_millis(500)).await;

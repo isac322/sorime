@@ -77,8 +77,8 @@ pub trait Field {
     fn commit(&self, serial: u32, text: &str);
     /// `commit` is what KWin enters by itself when the focus leaves.
     fn preedit(&self, serial: u32, text: &str, commit: &str);
-    fn preedit_cursor(&self, index: i32);
-    fn preedit_styling(&self, index: u32, length: u32, style: u32);
+    /// How the next preedit of this length looks, with the cursor at its end.
+    fn underline(&self, length: u32);
     /// Makes the input method forget its composition.
     fn reset_input_method(&self);
 }
@@ -92,12 +92,9 @@ impl Field for ZwpInputMethodContextV1 {
         self.send_preedit_string(serial, text, commit);
     }
 
-    fn preedit_cursor(&self, index: i32) {
-        self.send_preedit_cursor(index);
-    }
-
-    fn preedit_styling(&self, index: u32, length: u32, style: u32) {
-        self.send_preedit_styling(index, length, style);
+    fn underline(&self, length: u32) {
+        self.send_preedit_cursor(length as i32);
+        self.send_preedit_styling(0, length, PREEDIT_STYLE_UNDERLINE);
     }
 
     fn reset_input_method(&self) {
@@ -501,9 +498,7 @@ impl Overlay {
         }
         let text = [&self.composing, self.pending_finals(), self.rest()].concat();
         if !text.is_empty() {
-            let len = text.len() as u32;
-            field.preedit_cursor(len as i32);
-            field.preedit_styling(0, len, PREEDIT_STYLE_UNDERLINE);
+            field.underline(text.len() as u32);
         }
         // KWin commits the third argument itself when the focus leaves, so an emptied preedit has
         // to be sent even though commit_string already cleared the display.
@@ -709,8 +704,7 @@ mod tests {
             self.preedit.replace((text.into(), commit.into()));
         }
 
-        fn preedit_cursor(&self, _: i32) {}
-        fn preedit_styling(&self, _: u32, _: u32, _: u32) {}
+        fn underline(&self, _: u32) {}
         fn reset_input_method(&self) {}
     }
 

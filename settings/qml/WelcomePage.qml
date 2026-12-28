@@ -26,7 +26,6 @@ Kirigami.ScrollablePage {
                 Layout.fillWidth: true
                 horizontalAlignment: Text.AlignHCenter
                 text: Backend.tr("Speak, and it is written")
-                level: 1
                 wrapMode: Text.Wrap
             }
             Controls.Label {
@@ -40,7 +39,6 @@ Kirigami.ScrollablePage {
 
         GridLayout {
             Layout.alignment: Qt.AlignHCenter
-            Layout.fillWidth: true
             Layout.maximumWidth: Kirigami.Units.gridUnit * 44
             columns: page.width > Kirigami.Units.gridUnit * 34 ? 2 : 1
             columnSpacing: Kirigami.Units.gridUnit
@@ -48,8 +46,6 @@ Kirigami.ScrollablePage {
             uniformCellWidths: true
 
             ModeCard {
-                id: button
-
                 Layout.fillWidth: true
                 Layout.fillHeight: true
                 text: Backend.tr("With a key")

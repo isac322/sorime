@@ -41,8 +41,8 @@ pub async fn connect(path: &PathBuf) -> Result<UnixStream, String> {
 }
 
 pub struct Delivery {
-    pub path: PathBuf,
-    pub stream: UnixStream,
+    path: PathBuf,
+    stream: UnixStream,
     /// Final texts that are not in a text field yet, as lines.
     open: VecDeque<String>,
     interim: Option<String>,

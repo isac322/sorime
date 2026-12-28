@@ -33,7 +33,6 @@ FormCard.AbstractFormDelegate {
             color: root.chosen ? Kirigami.Theme.highlightColor : Kirigami.Theme.disabledTextColor
         }
         ColumnLayout {
-            Layout.fillWidth: true
             spacing: 0
 
             Controls.Label {
@@ -55,7 +54,7 @@ FormCard.AbstractFormDelegate {
                     if (!root.word.trained) {
                         return Backend.tr("Not trained yet. Recordings: %1").arg(root.word.recordings);
                     }
-                    return Backend.tr("Found in %1 of %2 tests with your voice").arg(root.word.ownFound).arg(root.word.ownTotal);
+                    return Backend.tr("Found in %1 of %2 tests with your voice").arg(root.word.trained.measured.own_found).arg(root.word.trained.measured.own_total);
                 }
             }
             Controls.ProgressBar {

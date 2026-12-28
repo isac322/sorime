@@ -1,25 +1,15 @@
 //! Turns the detector of livekit-wakeword, which knows no phrase, into a first detector of one:
 //! a small network reads the spelling and says how to scale and shift the last layers.
-use safetensors::{Dtype, SafeTensors, tensor::TensorView};
+use safetensors::{SafeTensors, tensor::TensorView};
 use std::{collections::BTreeMap, fs::File, io::Read, path::Path};
-use unicode_normalization::UnicodeNormalization;
 
 /// Shape and values by name.
 pub type Tensors = BTreeMap<String, (Vec<usize>, Vec<f32>)>;
 
-pub fn read(bytes: &[u8]) -> Result<Tensors, String> {
+fn read(bytes: &[u8]) -> Result<Tensors, String> {
     let file = SafeTensors::deserialize(bytes).map_err(|e| e.to_string())?;
-    let floats = file.tensors().into_iter().filter(|(_, t)| t.dtype() == Dtype::F32);
     let values = |t: &TensorView| t.data().as_chunks::<4>().0.iter().map(|b| f32::from_le_bytes(*b)).collect();
-    Ok(floats.map(|(name, t)| (name, (t.shape().to_vec(), values(&t)))).collect())
-}
-
-pub fn write(tensors: &Tensors) -> Result<Vec<u8>, String> {
-    let bytes: Vec<(&String, &Vec<usize>, Vec<u8>)> =
-        tensors.iter().map(|(name, (shape, values))| (name, shape, values.iter().flat_map(|v| v.to_le_bytes()).collect())).collect();
-    let views = bytes.iter().map(|(name, shape, data)| Ok((*name, TensorView::new(Dtype::F32, (*shape).clone(), data)?)));
-    let views = views.collect::<Result<Vec<_>, safetensors::SafeTensorError>>().map_err(|e| e.to_string())?;
-    safetensors::serialize(views, None).map_err(|e| e.to_string())
+    Ok(file.tensors().into_iter().map(|(name, t)| (name, (t.shape().to_vec(), values(&t)))).collect())
 }
 
 /// `y = weight * x + bias`
@@ -50,7 +40,7 @@ fn recur<'a>(tensors: &Tensors, layer: &str, inputs: impl Iterator<Item = &'a Ve
 
 fn encode(tensors: &Tensors, phrase: &str) -> Vec<f32> {
     let (shape, table) = &tensors["phrase.emb.weight"];
-    let mut bytes: Vec<u8> = phrase.to_lowercase().nfc().collect::<String>().into_bytes();
+    let mut bytes: Vec<u8> = phrase.to_lowercase().into_bytes();
     bytes.truncate(96);
     let mut states: Vec<Vec<f32>> = bytes.iter().map(|b| table[(usize::from(*b) + 2) * shape[1]..][..shape[1]].to_vec()).collect();
     for layer in ["l0", "l1"] {
