@@ -5363,7 +5363,7 @@ checksum = "8c63890bd112432d974bab5e562a256e2ea23c6b690c02f0e2210d774e6ead2b"
 
 [[package]]
 name = "sorime"
-version = "0.3.0"
+version = "0.4.0"
 dependencies = [
  "base64 0.23.1",
  "earshot",
@@ -5384,7 +5384,7 @@ dependencies = [
 
 [[package]]
 name = "sorime-local"
-version = "0.3.0"
+version = "0.4.0"
 dependencies = [
  "libc",
  "serde_json",
@@ -5394,7 +5394,7 @@ dependencies = [
 
 [[package]]
 name = "sorime-proxy"
-version = "0.3.0"
+version = "0.4.0"
 dependencies = [
  "env_logger",
  "libc",
@@ -5405,7 +5405,7 @@ dependencies = [
 
 [[package]]
 name = "sorime-settings"
-version = "0.3.0"
+version = "0.4.0"
 dependencies = [
  "cxx",
  "cxx-qt",
@@ -5423,7 +5423,7 @@ dependencies = [
 
 [[package]]
 name = "sorime-train"
-version = "0.3.0"
+version = "0.4.0"
 dependencies = [
  "any_ascii",
  "burn-tensor",
@@ -5446,7 +5446,7 @@ dependencies = [
 
 [[package]]
 name = "sorime-wake"
-version = "0.3.0"
+version = "0.4.0"
 dependencies = [
  "futures-util",
  "ksni",
