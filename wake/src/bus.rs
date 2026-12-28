@@ -18,7 +18,6 @@ pub struct Service {
     word: String,
     message: String,
     level: f64,
-    score: f64,
     commands: mpsc::UnboundedSender<Command>,
 }
 
@@ -51,7 +50,7 @@ impl Service {
         self.ask(Command::Quit);
     }
 
-    /// Asks for `Level` and `Score` until `Unwatch` or the end of the caller.
+    /// Asks for `Level` until `Unwatch` or the end of the caller.
     fn watch(&self, #[zbus(header)] header: Header<'_>) {
         self.ask(Command::Watch(sender(&header), true));
     }
@@ -88,11 +87,6 @@ impl Service {
         self.level
     }
 
-    #[zbus(property)]
-    fn score(&self) -> f64 {
-        self.score
-    }
-
     /// `margin` is not a number if there is no second look.
     #[zbus(signal)]
     async fn heard(emitter: &SignalEmitter<'_>, accepted: bool, score: f64, margin: f64) -> zbus::Result<()>;
@@ -118,7 +112,7 @@ impl Bus {
     /// None if another one runs already.
     pub async fn connect(commands: mpsc::UnboundedSender<Command>) -> zbus::Result<Option<Self>> {
         let connection = Connection::session().await?;
-        let service = Service { state: State::Off, word: String::new(), message: String::new(), level: 0.0, score: 0.0, commands: commands.clone() };
+        let service = Service { state: State::Off, word: String::new(), message: String::new(), level: 0.0, commands: commands.clone() };
         connection.object_server().at(BUS_PATH, service).await?;
         let reply = connection.request_name_with_flags(BUS_NAME, RequestNameFlags::DO_NOT_QUEUE).await;
         match reply {
@@ -153,11 +147,10 @@ impl Bus {
         }
     }
 
-    pub async fn show_sound(&self, level: f32, score: f32) {
+    pub async fn show_level(&self, level: f32) {
         let mut service = self.service.get_mut().await;
-        (service.level, service.score) = (level.into(), score.into());
+        service.level = level.into();
         let emitter = self.service.signal_emitter();
-        let _ = service.score_changed(emitter).await;
         let _ = service.level_changed(emitter).await;
     }
 

@@ -72,7 +72,7 @@ fn own(entry: &Entry) -> Result<(Vec<Clip>, Vec<Clip>), String> {
     let mut finder = Letters::open()?;
     let mut end = |sound: &[f32], text: &str, start: &str| -> Result<Option<usize>, String> {
         let (text, first) = (finder.spell(text), finder.spell(start).len());
-        Ok(finder.listen(sound)?.find(&text, first).map(|place| place.end))
+        Ok(finder.listen(sound)?.end(&text, first))
     };
     let (mut words, mut others) = (Vec::new(), Vec::new());
     for (sound, text) in part(entry.recordings(), false).filter_map(|p| recording(&p)) {

@@ -69,11 +69,6 @@ impl Listener {
         self.resting = 0;
     }
 
-    /// The score of the last piece.
-    pub fn score(&self) -> f32 {
-        self.sound.back().map_or(0.0, |(_, score)| *score)
-    }
-
     pub fn feed(&mut self, sound: &[i16; CHUNK]) -> Result<Option<Heard>, String> {
         let score = self.detector.feed(&sound.map(|s| f32::from(s) / 32768.0))?;
         self.sound.push_back((*sound, score));

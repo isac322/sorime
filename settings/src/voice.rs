@@ -57,7 +57,6 @@ pub mod qobject {
         #[qproperty(QString, state)]
         #[qproperty(QString, message)]
         #[qproperty(f64, level)]
-        #[qproperty(f64, score)]
         #[qproperty(bool, recording)]
         #[qproperty(f64, recording_level)]
         #[qproperty(QString, recording_problem)]
@@ -137,7 +136,6 @@ pub struct VoiceRust {
     state: QString,
     message: QString,
     level: f64,
-    score: f64,
     recording: bool,
     recording_level: f64,
     /// Why the last recording was not stored.
@@ -329,10 +327,7 @@ impl qobject::Voice {
                 self.as_mut().set_state(QString::from(&state));
                 self.set_message(QString::from(&message));
             }
-            State::Level { level, score } => {
-                self.as_mut().set_level(level);
-                self.set_score(score);
-            }
+            State::Level(level) => self.set_level(level),
             State::Heard(accepted) => self.heard(accepted),
         }
     }

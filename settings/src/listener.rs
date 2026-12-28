@@ -29,8 +29,6 @@ trait Wake {
     fn message(&self) -> zbus::Result<String>;
     #[zbus(property)]
     fn level(&self) -> zbus::Result<f64>;
-    #[zbus(property)]
-    fn score(&self) -> zbus::Result<f64>;
     #[zbus(signal)]
     fn heard(&self, accepted: bool, score: f64, margin: f64) -> zbus::Result<()>;
 }
@@ -47,7 +45,7 @@ pub enum Command {
 
 pub enum State {
     Is { state: String, message: String },
-    Level { level: f64, score: f64 },
+    Level(f64),
     Heard(bool),
 }
 
@@ -115,7 +113,7 @@ async fn follow(mut commands: mpsc::UnboundedReceiver<Command>, show: impl Fn(St
             Some(_) = messages.next() => changed = true,
             Some(level) = levels.next() => {
                 let level = level.get().await.unwrap_or_default();
-                show(State::Level { level, score: wake.score().await.unwrap_or_default() });
+                show(State::Level(level));
             }
             Some(signal) = heard.next() => {
                 if let Ok(args) = signal.args() {

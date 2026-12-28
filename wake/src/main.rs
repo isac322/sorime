@@ -259,7 +259,6 @@ impl Program {
     async fn hear(&mut self, sound: &[i16; CHUNK]) {
         self.last_sound = Instant::now();
         self.alive = true;
-        let mut score = 0.0;
         if let Some(dictation) = &mut self.dictation {
             dictation.hear(sound);
         } else if let Some(listener) = &mut self.listener {
@@ -270,7 +269,6 @@ impl Program {
             self.other_dictation = other;
             if !other {
                 let heard = listener.feed(sound);
-                score = listener.score();
                 match heard {
                     Ok(Some(heard)) => self.react(heard).await,
                     Ok(None) => {}
@@ -279,7 +277,7 @@ impl Program {
             }
         }
         if self.bus.is_watched() {
-            self.bus.show_sound(level(sound), score).await;
+            self.bus.show_level(level(sound)).await;
         }
     }
 
