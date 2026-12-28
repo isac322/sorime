@@ -1,7 +1,6 @@
 //! The whole program with stand-ins for the microphone, `sorime` and the desktop, on a bus of its
 //! own. The model takes the loudest sample of each piece for the score.
 use futures_util::StreamExt;
-use prost::Message;
 use sorime::wake::{BUS_NAME, BUS_PATH, Entry, Measured, Trained, Word};
 use sorime_wake::CHUNK;
 use std::{
@@ -13,7 +12,6 @@ use std::{
     time::Duration,
 };
 use tokio::time::{sleep, timeout};
-use tract_onnx::pb;
 use zbus::{Connection, Proxy, connection::Builder, interface};
 
 const RECORDER: &str = "#!/bin/sh\necho \"$@\" > \"$WORLD/arguments\"\necho $$ > \"$WORLD/recorder\"\nexec tail -c +1 -f \"$WORLD/microphone\"\n";
@@ -27,23 +25,32 @@ mv \"$WORLD/part\" \"$WORLD/dictated\"
 /// Runs until its standard input ends.
 const OTHER: &str = "#!/bin/sh\necho $$ > \"$XDG_RUNTIME_DIR/sorime.pid\"\nread line\n: > \"$XDG_RUNTIME_DIR/sorime.pid\"\n";
 
+/// A field of a protobuf message that has a length: text, bytes or another message.
+fn field(number: u8, content: impl AsRef<[u8]>) -> Vec<u8> {
+    let content = content.as_ref();
+    [&[number << 3 | 2, content.len() as u8 | 0x80, (content.len() >> 7) as u8], content].concat()
+}
+
+/// An ONNX model.
 fn model() -> Vec<u8> {
-    let float = |name: &str, dims: &[i64]| {
-        let dim = |d: &i64| pb::tensor_shape_proto::Dimension { value: Some(pb::tensor_shape_proto::dimension::Value::DimValue(*d)), ..Default::default() };
-        let tensor = pb::type_proto::Tensor { elem_type: 1, shape: Some(pb::TensorShapeProto { dim: dims.iter().map(dim).collect() }) };
-        let r#type = pb::TypeProto { value: Some(pb::type_proto::Value::TensorType(tensor)), ..Default::default() };
-        pb::ValueInfoProto { name: name.into(), r#type: Some(r#type), ..Default::default() }
+    let float = |name: &str, columns: usize| {
+        // `TensorShapeProto` of [1, columns].
+        let shape = [field(1, [1 << 3, 1]), field(1, [1 << 3, columns as u8 | 0x80, (columns >> 7) as u8])].concat();
+        let tensor = [vec![1 << 3, 1], field(2, shape)].concat();
+        [field(1, name), field(2, field(1, tensor))].concat()
     };
-    let node = |op: &str, input: &str, output: &str| pb::NodeProto { op_type: op.into(), input: vec![input.into()], output: vec![output.into()], ..Default::default() };
-    let graph = pb::GraphProto {
-        name: "loudest".into(),
-        node: vec![node("ReduceMax", "chunk", "score"), node("Neg", "state", "state_out")],
-        input: vec![float("chunk", &[1, CHUNK as i64]), float("state", &[1, 4])],
-        output: vec![float("score", &[1, 1]), float("state_out", &[1, 4])],
-        ..Default::default()
-    };
-    let opset = pb::OperatorSetIdProto { version: 13, ..Default::default() };
-    pb::ModelProto { ir_version: 8, opset_import: vec![opset], graph: Some(graph), ..Default::default() }.encode_to_vec()
+    let node = |op: &str, input: &str, output: &str| [field(1, input), field(2, output), field(4, op)].concat();
+    let graph = [
+        field(1, node("ReduceMax", "chunk", "score")),
+        field(1, node("Neg", "state", "state_out")),
+        field(2, "loudest"),
+        field(11, float("chunk", CHUNK)),
+        field(11, float("state", 4)),
+        field(12, float("score", 1)),
+        field(12, float("state_out", 4)),
+    ];
+    // Version 8 of the format with version 13 of the operators.
+    [vec![1 << 3, 8], field(7, graph.concat()), field(8, [2 << 3, 13])].concat()
 }
 
 /// Quiet sound in which every place is different from those around it.
