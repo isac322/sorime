@@ -16,8 +16,4 @@ ort = { version = "=2.0.0-rc.13", default-features = false, features = ["std", "
 rustfft = "6.4.1"
 sorime = { path = "../dictate" }
 tokio = { version = "1", features = ["rt", "macros", "process", "signal", "sync", "time", "io-util"] }
-tract-onnx = { version = "0.23", default-features = false }
 zbus = { version = "6", default-features = false, features = ["tokio", "service", "proxy"] }
-
-[dev-dependencies]
-prost = "0.14"

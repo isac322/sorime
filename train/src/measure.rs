@@ -126,12 +126,12 @@ fn reached(mut values: Vec<f32>, part: f32) -> Option<f32> {
 
 pub fn measure(mut entry: Entry, work: Work) -> Result<(), String> {
     let error = |e: std::io::Error| e.to_string();
-    let detector = Detector::open(&work.model())?;
     let tests = tests(&entry)?;
     let mut steps = Steps::new(Stage::Measure, 0, 2 * tests.len() as u64);
+    let mut detectors: Vec<_> = (0..rayon::current_num_threads()).map(|_| Detector::open(&work.model())).collect::<Result<_, _>>()?;
     let mut scores = Vec::new();
-    for part in tests.chunks(4 * rayon::current_num_threads()) {
-        let part: Result<Vec<Vec<f32>>, String> = part.par_iter().map_with(detector.clone(), |d, t| d.scores(&t.sound)).collect();
+    for part in tests.chunks(detectors.len()) {
+        let part: Result<Vec<_>, _> = detectors.par_iter_mut().zip(part).map(|(detector, test)| detector.scores(&test.sound)).collect();
         scores.extend(part?);
         steps.show(scores.len() as u64);
     }
