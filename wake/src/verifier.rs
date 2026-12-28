@@ -158,8 +158,6 @@ pub struct Verifier {
     style: i32,
     word: Spelling,
     near: Vec<Spelling>,
-    /// By id.
-    tokens: Vec<String>,
 }
 
 impl Verifier {
@@ -173,15 +171,9 @@ impl Verifier {
         let (model, tokens) = (file(SENSE_VOICE)?, file(SENSE_VOICE_TOKENS)?);
         let tokens = fs::read_to_string(tokens).map_err(|e| e.to_string())?;
         let mut ids: HashMap<String, Vec<usize>> = HashMap::new();
-        let mut texts = Vec::new();
         for (token, id) in tokens.lines().filter_map(|l| l.rsplit_once(' ')) {
             let Ok(id) = id.parse::<usize>() else { continue };
             ids.entry(token.to_lowercase()).or_default().push(id);
-            // They are in the order of their ids.
-            if id != texts.len() {
-                return Err("not the tokens of SenseVoice".into());
-            }
-            texts.push(token.to_owned());
         }
         let Some(spelling) = Spelling::new(&word.text, &ids) else { return Ok(None) };
         let near = near::variants(word).iter().filter_map(|w| Spelling::new(w, &ids)).collect();
@@ -198,7 +190,7 @@ impl Verifier {
             ((mean, scale), style) = known.filter(|((m, s), _)| m.len() == MELS * STACKED && s.len() == m.len()).ok_or("not a SenseVoice model")?;
         }
         let Some(language) = language else { return Ok(None) };
-        let mut verifier = Self { session, fbank: Fbank::new(), mean, scale, language, style, word: spelling, near, tokens: texts };
+        let mut verifier = Self { session, fbank: Fbank::new(), mean, scale, language, style, word: spelling, near };
         // The first look is slow.
         verifier.margin(&[0.0; WINDOW], WINDOW - TAIL)?;
         Ok(Some(verifier))
@@ -244,24 +236,10 @@ impl Verifier {
         };
         infer(&mut self.session, &features, self.language, self.style, compare).map_err(|e| e.to_string())
     }
-
-    /// What the model hears in the whole recording.
-    pub fn hear(&mut self, audio: &[f32]) -> Result<String, String> {
-        let features = self.features(audio);
-        if features.is_empty() {
-            return Ok(String::new());
-        }
-        let texts = &self.tokens;
-        let read = |logits: &mut [f32], tokens: usize| {
-            let best = logits.chunks_exact(tokens).map(|frame| (0..tokens).max_by(|a, b| frame[*a].total_cmp(&frame[*b])).unwrap_or(BLANK));
-            spell(best, texts)
-        };
-        infer(&mut self.session, &features, self.language, self.style, read).map_err(|e| e.to_string())
-    }
 }
 
-/// `read` gets the values of all tokens for each frame of speech, and the number of tokens.
-fn infer<T>(session: &mut Session, features: &[f32], language: i32, style: i32, read: impl FnOnce(&mut [f32], usize) -> T) -> ort::Result<T> {
+/// `compare` gets the values of all tokens for each frame of speech, and the number of tokens.
+fn infer(session: &mut Session, features: &[f32], language: i32, style: i32, compare: impl FnOnce(&mut [f32], usize) -> f32) -> ort::Result<f32> {
     let frames = features.len() / (MELS * STACKED);
     let (length, language, style) = ([frames as i32], [language], [style]);
     let inputs = ort::inputs![
@@ -273,20 +251,7 @@ fn infer<T>(session: &mut Session, features: &[f32], language: i32, style: i32, 
     let mut outputs = session.run(inputs)?;
     let (shape, logits) = outputs[0].try_extract_tensor_mut::<f32>()?;
     let tokens = shape[2] as usize;
-    Ok(read(&mut logits[PROMPTS * tokens..], tokens))
-}
-
-/// The text of the best token of each frame. A token that goes on is there once.
-fn spell(best: impl Iterator<Item = usize>, texts: &[String]) -> String {
-    let (mut text, mut before) = (String::new(), BLANK);
-    for id in best {
-        if id != before && id != BLANK {
-            // Marks such as `<|ko|>` are no speech.
-            text.extend(texts.get(id).map(String::as_str).filter(|t| !(t.starts_with("<|") && t.ends_with("|>"))));
-        }
-        before = id;
-    }
-    text.replace('\u{2581}', " ").trim().to_owned()
+    Ok(compare(&mut logits[PROMPTS * tokens..], tokens))
 }
 
 #[cfg(test)]
@@ -333,12 +298,5 @@ mod tests {
         assert_eq!(best("가나", &[frame(4), frame(5)]), Some(0.0));
         assert!(best("가나", &[frame(6)]).unwrap() < -1e8, "syllables stay alone");
         assert_eq!(best("az", &[frame(1)]), None, "no token for a letter");
-    }
-
-    #[test]
-    fn what_is_heard_becomes_text() {
-        let texts = ["<unk>", "\u{2581}hel", "l", "o", "<|en|>", "\u{2581}가", "나"].map(String::from);
-        assert_eq!(spell([4, 0, 1, 1, 2, 0, 2, 3, 3, 0, 5, 6, 0].into_iter(), &texts), "helllo 가나");
-        assert_eq!(spell([0, 0].into_iter(), &texts), "");
     }
 }

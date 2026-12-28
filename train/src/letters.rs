@@ -15,8 +15,6 @@ const LAG: usize = SECOND * 6 / 100;
 pub struct Letters {
     session: Session,
     ids: HashMap<char, usize>,
-    /// The letter of each id.
-    names: HashMap<usize, char>,
 }
 
 /// How likely each letter is in each frame, as logarithms.
@@ -24,16 +22,6 @@ pub struct Heard {
     frames: Vec<f32>,
     letters: usize,
     samples: usize,
-}
-
-/// Where the first letters of a text were said.
-#[derive(Clone, Copy, Debug, PartialEq)]
-pub struct Place {
-    /// Samples.
-    pub start: usize,
-    pub end: usize,
-    /// How well these letters fit: the mean logarithm of their probabilities.
-    pub score: f32,
 }
 
 impl Letters {
@@ -48,23 +36,13 @@ impl Letters {
         };
         let threads = std::thread::available_parallelism().map_or(4, usize::from);
         let open = || -> ort::Result<Session> { Session::builder()?.with_intra_threads(threads)?.commit_from_file(path(LETTERS)) };
-        let ids: HashMap<char, usize> = tokens.lines().filter_map(letter).collect();
-        let names = ids.iter().map(|(letter, id)| (*id, *letter)).collect();
-        Ok(Self { session: open().map_err(|e| e.to_string())?, ids, names })
+        Ok(Self { session: open().map_err(|e| e.to_string())?, ids: tokens.lines().filter_map(letter).collect() })
     }
 
     /// Letters that the network does not know are left out.
     pub fn spell(&self, text: &str) -> Vec<usize> {
         let plain = text.nfkc().flat_map(char::to_lowercase).nfc();
         plain.filter(|c| text::is_letter(*c)).filter_map(|c| self.ids.get(&c).copied()).collect()
-    }
-
-    /// What was said, as far as the network can spell it.
-    pub fn read(&self, heard: &Heard) -> String {
-        let best = |frame: &[f32]| (0..frame.len()).max_by(|a, b| frame[*a].total_cmp(&frame[*b])).unwrap_or(BLANK);
-        let mut ids: Vec<usize> = heard.frames.chunks_exact(heard.letters).map(best).collect();
-        ids.dedup();
-        ids.iter().filter_map(|id| self.names.get(id)).collect()
     }
 
     pub fn listen(&mut self, sound: &[f32]) -> Result<Heard, String> {
@@ -88,9 +66,9 @@ impl Letters {
 }
 
 impl Heard {
-    /// Looks for `text` in the whole recording. `first` of its letters are of interest.
-    /// None if the recording is too short for it.
-    pub fn find(&self, text: &[usize], first: usize) -> Option<Place> {
+    /// Looks for `text` in the whole recording, and returns the sample at which the `first` of its
+    /// letters end. None if the recording is too short for it.
+    pub fn end(&self, text: &[usize], first: usize) -> Option<usize> {
         const NEVER: f32 = f32::MIN / 2.0;
         // Every letter is a state, with a blank before, between and after them.
         let states: Vec<usize> = (0..2 * text.len() + 1).map(|i| if i % 2 == 1 { text[i / 2] } else { BLANK }).collect();
@@ -118,25 +96,17 @@ impl Heard {
         }
         let last = states.len() - 1;
         let mut state = if last > 0 && best[last - 1] > best[last] { last - 1 } else { last };
-        if first == 0 || best[state] < NEVER / 2.0 {
+        if !(1..=text.len()).contains(&first) || best[state] < NEVER / 2.0 {
             return None;
         }
-        let mut spans = vec![(usize::MAX, 0, f32::MIN); first];
-        for (t, (steps, frame)) in steps.chunks_exact(states.len()).zip(self.frames.chunks_exact(self.letters)).enumerate().rev() {
-            if state % 2 == 1 && state / 2 < first {
-                let (start, end, score) = &mut spans[state / 2];
-                *start = t;
-                *end = (*end).max(t + 1);
-                *score = score.max(frame[states[state]]);
-            }
-            state -= usize::from(steps[state]);
+        // Backwards, to the last frame of the letter.
+        let mut frames = self.frames.len() / self.letters;
+        let all = frames;
+        while state != 2 * first - 1 {
+            frames -= 1;
+            state -= usize::from(steps[frames * states.len() + state]);
         }
-        let samples = |frame: usize| frame * self.samples / (self.frames.len() / self.letters);
-        Some(Place {
-            start: samples(spans[0].0),
-            end: (samples(spans[first - 1].1) + LAG).min(self.samples),
-            score: spans.iter().map(|s| s.2).sum::<f32>() / first as f32,
-        })
+        Some((frames * self.samples / all + LAG).min(self.samples))
     }
 }
 
@@ -152,15 +122,15 @@ mod tests {
 
     #[test]
     fn finds_the_first_letters_of_a_text() {
-        let place = heard(&[0, 1, 0, 2, 2, 0, 3, 0]).find(&[1, 2, 3], 2).unwrap();
-        assert_eq!((place.start, place.end), (SECOND, 5 * SECOND + LAG));
-        assert!((place.score + 0.1).abs() < 1e-6);
+        let heard = heard(&[0, 1, 0, 2, 2, 0, 3, 0]);
+        assert_eq!(heard.end(&[1, 2, 3], 2), Some(5 * SECOND + LAG));
+        assert_eq!(heard.end(&[1, 2, 3], 3), Some(7 * SECOND + LAG));
     }
 
     #[test]
     fn equal_letters_need_a_pause() {
-        assert_eq!(heard(&[1, 0, 1, 1]).find(&[1, 1], 1).unwrap().end, SECOND + LAG);
-        assert_eq!(heard(&[1, 1]).find(&[1, 1], 2), None, "too short");
-        assert_eq!(heard(&[1]).find(&[1], 1).unwrap().end, SECOND, "not after the end");
+        assert_eq!(heard(&[1, 0, 1, 1]).end(&[1, 1], 1), Some(SECOND + LAG));
+        assert_eq!(heard(&[1, 1]).end(&[1, 1], 2), None, "too short");
+        assert_eq!(heard(&[1]).end(&[1], 1), Some(SECOND), "not after the end");
     }
 }
