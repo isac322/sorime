@@ -1,5 +1,5 @@
 //! Words that sound almost like a wake word. The user reads them, so that the training teaches the
-//! detector to ignore them, and the second look compares with them.
+//! detector to ignore them.
 use crate::{languages, text, wake::Word};
 use pinyin::ToPinyin;
 use std::collections::{HashMap, HashSet};
@@ -200,14 +200,6 @@ pub fn near_misses(word: &Word) -> Vec<String> {
     words
 }
 
-/// Only the words that are as long as `word`.
-pub fn variants(word: &Word) -> Vec<String> {
-    let units = units(word);
-    let mut found = Found::new(&units);
-    found.add_variants();
-    found.words
-}
-
 struct Found<'a> {
     units: &'a [Unit],
     /// The sounds of the words so far, and of the wake word itself.
@@ -291,7 +283,6 @@ mod tests {
         for (text, language, parts) in [("아씨오", "ko", ["아", "씨오"]), ("hey jarvis", "en", ["hey jar", "jarvis"]), ("你好小明", "zh", ["你好", "小明"])] {
             let all = near_misses(&word(text, language));
             assert!(parts.iter().all(|p| all.iter().any(|w| w == p)), "{text}");
-            assert!(variants(&word(text, language)).iter().all(|w| w.chars().count() + 1 >= text.chars().count()));
         }
     }
 }

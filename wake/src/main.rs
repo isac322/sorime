@@ -15,7 +15,7 @@ use sorime::{
     i18n::{self, tr, trf},
     wake::{self, Entry},
 };
-use sorime_wake::{CHUNK, Heard, Listener};
+use sorime_wake::{CHUNK, Listener};
 use std::{
     env, io,
     path::PathBuf,
@@ -157,13 +157,9 @@ impl Program {
         if self.listener.is_some() && self.word.as_ref() == Some(&word) {
             return Ok(());
         }
-        self.listener = None;
         let listener = Listener::open(&word).map_err(|e| trf("Could not load the wake word: {}", e))?;
         self.listener = Some(listener.ok_or_else(|| tr("The wake word is not trained yet. Train it in Sorime Settings."))?);
         self.word = Some(word);
-        // Loading leaves a lot of free memory behind, and this program runs all day.
-        // SAFETY: it only returns unused memory to the system.
-        unsafe { libc::malloc_trim(0) };
         Ok(())
     }
 
@@ -181,10 +177,6 @@ impl Program {
 
     /// Makes the recording, the icon and the bus agree with everything else.
     async fn update(&mut self) {
-        if !self.is_wanted() {
-            // It needs a lot of memory.
-            (self.listener, self.word) = (None, None);
-        }
         self.update_tray().await;
         if !self.may_listen() {
             self.stop_listening();
@@ -269,7 +261,7 @@ impl Program {
             if !other {
                 let heard = listener.feed(sound);
                 match heard {
-                    Ok(Some(heard)) => self.react(heard).await,
+                    Ok(Some(rest)) => self.react(&rest).await,
                     Ok(None) => {}
                     Err(e) => self.problem = Some(e),
                 }
@@ -280,15 +272,16 @@ impl Program {
         }
     }
 
-    async fn react(&mut self, heard: Heard) {
-        self.bus.heard(heard.accepted).await;
-        if !heard.accepted || self.bus.is_tested() {
+    /// `sound` is what was said after the wake word until now.
+    async fn react(&mut self, sound: &[i16]) {
+        self.bus.heard().await;
+        if self.bus.is_tested() {
             return;
         }
         if let Some(listener) = &mut self.listener {
             listener.reset();
         }
-        match sibling("sorime").and_then(|program| Dictation::start(&program, self.config.wake.silence_ms, &heard.rest)) {
+        match sibling("sorime").and_then(|program| Dictation::start(&program, self.config.wake.silence_ms, sound)) {
             Ok(dictation) => self.dictation = Some(dictation),
             Err(e) => self.problem = Some(trf("Could not start the dictation: {}", e)),
         }
@@ -330,7 +323,7 @@ impl Program {
             Event::Command(Command::Watch(name, on)) => self.bus.watch(name, on),
             Event::Command(Command::Test(name, on)) => {
                 self.bus.test(name, on);
-                if on && self.listener.is_none() {
+                if on {
                     self.reload();
                 }
             }

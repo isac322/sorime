@@ -14,11 +14,6 @@ use std::{
     path::PathBuf,
 };
 
-/// Recognizes the wake word a second time. In two files.
-pub const SENSE_VOICE: &str = "sense-voice";
-pub const SENSE_VOICE_TOKENS: &str = "sense-voice-tokens";
-const SENSE_VOICE_LANGUAGES: [&str; 5] = ["en", "ja", "ko", "yue", "zh"];
-
 // Files of `TRAINING`.
 pub const ENCODER: &str = "training-encoder";
 pub const LETTERS: &str = "training-letters";
@@ -64,21 +59,6 @@ static MODELS: &[Model] = &[
         file: "models/whisper-large-v3-turbo-Q8_0.gguf",
         bytes: 886_381_728,
         sha256: "257aa7ec9121c22c167d5e2c49e3e76b4ba0e6e27ebc13074eba0a80f8190220",
-    },
-    // For the second look at wake words, under the FunASR model license.
-    Model {
-        id: SENSE_VOICE,
-        url: "https://huggingface.co/csukuangfj/sherpa-onnx-sense-voice-zh-en-ja-ko-yue-2024-07-17/resolve/main/model.int8.onnx",
-        file: "models/sense-voice/model.int8.onnx",
-        bytes: 239_233_841,
-        sha256: "c71f0ce00bec95b07744e116345e33d8cbbe08cef896382cf907bf4b51a2cd51",
-    },
-    Model {
-        id: SENSE_VOICE_TOKENS,
-        url: "https://huggingface.co/csukuangfj/sherpa-onnx-sense-voice-zh-en-ja-ko-yue-2024-07-17/resolve/main/tokens.txt",
-        file: "models/sense-voice/tokens.txt",
-        bytes: 315_894,
-        sha256: "f449eb28dc567533d7fa59be34e2abca8784f771850c78a47fb731a31429a1dc",
     },
 ];
 
@@ -215,19 +195,12 @@ pub fn voices(language: &str) -> Option<&'static Voices> {
     VOICES.iter().find(|v| v.language == languages::base(language))
 }
 
-/// Whether similar words can be told apart from a wake word of this language after it was found.
-pub fn has_second_look(language: &str) -> bool {
-    SENSE_VOICE_LANGUAGES.contains(&language)
-}
-
 /// Everything that `sorime-train` downloads for a wake word of this language. Others speak in the
 /// background, whatever the language is.
 pub fn training(language: &str) -> Vec<&'static Model> {
     let Some(own) = voices(language) else { return Vec::new() };
-    let second_look = [SENSE_VOICE, SENSE_VOICE_TOKENS].into_iter().filter_map(model);
-    let second_look = second_look.filter(|_| SENSE_VOICE_LANGUAGES.contains(&own.language));
     let voices = VOICES.iter().map(|v| &v.training.sound);
-    second_look.chain(TRAINING).chain(voices).chain([&own.training.texts, &own.measuring.sound, &own.measuring.texts]).collect()
+    TRAINING.iter().chain(voices).chain([&own.training.texts, &own.measuring.sound, &own.measuring.texts]).collect()
 }
 
 pub fn model(id: &str) -> Option<&'static Model> {

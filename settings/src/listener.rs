@@ -30,7 +30,7 @@ trait Wake {
     #[zbus(property)]
     fn level(&self) -> zbus::Result<f64>;
     #[zbus(signal)]
-    fn heard(&self, accepted: bool) -> zbus::Result<()>;
+    fn heard(&self) -> zbus::Result<()>;
 }
 
 pub enum Command {
@@ -45,7 +45,7 @@ pub enum Command {
 pub enum State {
     Is { state: String, message: String },
     Level(f64),
-    Heard(bool),
+    Heard,
 }
 
 /// Reports what the listener does until the window is closed.
@@ -106,11 +106,7 @@ async fn follow(mut commands: mpsc::UnboundedReceiver<Command>, show: impl Fn(St
                 let level = level.get().await.unwrap_or_default();
                 show(State::Level(level));
             }
-            Some(signal) = heard.next() => {
-                if let Ok(args) = signal.args() {
-                    show(State::Heard(args.accepted));
-                }
-            }
+            Some(_) = heard.next() => show(State::Heard),
         }
     }
 }

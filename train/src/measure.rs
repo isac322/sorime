@@ -1,4 +1,4 @@
-//! Chooses the thresholds of a new model and counts what it finds, with sound that the training
+//! Chooses the threshold of a new model and counts what it finds, with sound that the training
 //! did not use. Then the model is put into use.
 use crate::{
     augment::{Other, Recipe, room},
@@ -14,15 +14,11 @@ use sorime::{
     models::{self, VOICES},
     wake::{Entry, Measured, Stage, Trained},
 };
-use sorime_wake::{Detector, Verifier, hits};
+use sorime_wake::{Detector, hits};
 use std::{fs, time::SystemTime};
 
-/// False alarms per hour of speech that a threshold may cause before the second look.
+/// False alarms per hour of speech that a threshold may cause.
 const PER_HOUR: f32 = 0.5;
-/// Part of the tests with the word that the second look may lose.
-const LOST: f32 = 0.02;
-/// The second look gives slightly different results for the same sound.
-const UNSTEADY: f32 = 0.3;
 /// Loudest sample of a clip.
 const LEVEL: f32 = 0.4;
 
@@ -35,8 +31,6 @@ struct Test {
 enum Find {
     /// Speech that chooses the threshold.
     Tune,
-    /// The word in recordings that the training used. They choose the margin.
-    Learned,
     /// Recordings of the user that it did not use: with the word, and without it.
     Word,
     NotWord,
@@ -108,9 +102,8 @@ fn tests(entry: &Entry) -> Result<Vec<Test>, String> {
     let mut rng = StdRng::seed_from_u64(3);
     let mut tests = Vec::new();
     let mut add = |kind, sounds: Vec<Vec<f32>>| tests.extend(sounds.into_iter().map(|sound| Test { kind, sound }));
-    for (kind, recordings, held_out) in [(Find::Learned, entry.recordings(), false), (Find::Word, entry.recordings(), true), (Find::NotWord, entry.others(), true)] {
-        // The second look hears worse in noise, and has to be measured by that.
-        for (i, sound) in part(recordings, held_out).filter_map(|path| sound::read(&path)).enumerate() {
+    for (kind, recordings) in [(Find::Word, entry.recordings()), (Find::NotWord, entry.others())] {
+        for (i, sound) in part(recordings, true).filter_map(|path| sound::read(&path)).enumerate() {
             add(kind, places(&sound, &mut rng, &all_noise, &speech[i % speech.len()]));
         }
     }
@@ -119,16 +112,10 @@ fn tests(entry: &Entry) -> Result<Vec<Test>, String> {
     Ok(tests)
 }
 
-/// The value that all but `part` of the values reach.
-fn reached(mut values: Vec<f32>, part: f32) -> Option<f32> {
-    values.sort_unstable_by(f32::total_cmp);
-    values.get((values.len() as f32 * part) as usize).copied()
-}
-
 pub fn measure(mut entry: Entry, work: Work) -> Result<(), String> {
     let error = |e: std::io::Error| e.to_string();
     let tests = tests(&entry)?;
-    let mut steps = Steps::new(Stage::Measure, 0, 2 * tests.len() as u64);
+    let mut steps = Steps::new(Stage::Measure, 0, tests.len() as u64);
     let mut detectors: Vec<_> = (0..rayon::current_num_threads()).map(|_| Detector::open(&work.model())).collect::<Result<_, _>>()?;
     let mut scores = Vec::new();
     for part in tests.chunks(detectors.len()) {
@@ -138,27 +125,12 @@ pub fn measure(mut entry: Entry, work: Work) -> Result<(), String> {
     }
     let of = |kind: Find| tests.iter().zip(&scores).filter(move |(t, _)| t.kind == kind);
     let hours = |kind| of(kind).map(|(t, _)| t.sound.len()).sum::<usize>() as f32 / 3600.0 / SECOND as f32;
-    let alarms = |threshold| of(Find::Tune).map(|(_, s)| hits(s, threshold).len()).sum::<usize>() as f32;
+    let alarms = |threshold| of(Find::Tune).map(|(_, s)| hits(s, threshold)).sum::<usize>() as f32;
     let allowed = (PER_HOUR * hours(Find::Tune)).round();
     let threshold = (30..95).map(|t| t as f32 / 100.0).find(|t| alarms(*t) <= allowed).unwrap_or(0.95);
 
-    let mut verifier = Verifier::open(&entry.word)?;
-    let mut margins = Vec::new();
-    for (i, (test, scores)) in tests.iter().zip(&scores).enumerate() {
-        let hits = hits(scores, threshold);
-        margins.push(match &mut verifier {
-            Some(verifier) => hits.into_iter().map(|hit| verifier.margin(&test.sound, hit)).collect::<Result<Vec<_>, _>>()?,
-            // Without a second look every hit counts.
-            None => vec![f32::MAX; hits.len()],
-        });
-        steps.show((tests.len() + i + 1) as u64);
-    }
-    let learned = tests.iter().zip(&margins).filter(|(t, _)| t.kind == Find::Learned).filter_map(|(_, m)| m.first().copied()).collect();
-    let margin = reached(learned, LOST).map(|m| m - UNSTEADY).filter(|_| verifier.is_some());
-
     let found = |kind| {
-        let all: Vec<usize> =
-            tests.iter().zip(&margins).filter(|(t, _)| t.kind == kind).map(|(_, m)| m.iter().filter(|m| margin.is_none_or(|limit| **m >= limit)).count()).collect();
+        let all: Vec<usize> = of(kind).map(|(_, s)| hits(s, threshold)).collect();
         (all.iter().filter(|n| **n > 0).count(), all.len(), all.iter().sum::<usize>())
     };
     let (own_found, own_total, _) = found(Find::Word);
@@ -171,7 +143,7 @@ pub fn measure(mut entry: Entry, work: Work) -> Result<(), String> {
         false_alarms: found(Find::Other).2 as u32,
         hours: f64::from(hours(Find::Other)),
     };
-    eprintln!("tuned with {:.1} h, threshold {threshold} margin {margin:?} {measured:?}", hours(Find::Tune));
+    eprintln!("tuned with {:.1} h, threshold {threshold} {measured:?}", hours(Find::Tune));
     if own_found == 0 {
         return Err(tr("The trained model does not find the word. Start the training again, or choose another word."));
     }
@@ -179,18 +151,6 @@ pub fn measure(mut entry: Entry, work: Work) -> Result<(), String> {
     let seconds = SystemTime::now().duration_since(SystemTime::UNIX_EPOCH).unwrap_or_default().as_secs();
     let model = format!("{seconds}.onnx");
     fs::rename(work.model(), entry.dir.join(&model)).map_err(error)?;
-    entry.finish(Trained { model, threshold, margin, measured }).map_err(error)?;
+    entry.finish(Trained { model, threshold, measured }).map_err(error)?;
     work.remove().map_err(error)
-}
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn a_margin_loses_only_the_worst() {
-        let values = (0..100).map(|v| v as f32).rev().collect();
-        assert_eq!(reached(values, LOST), Some(2.0));
-        assert_eq!(reached(Vec::new(), LOST), None);
-    }
 }

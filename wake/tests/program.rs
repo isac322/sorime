@@ -134,7 +134,7 @@ impl World {
         }
         let mut word = Entry::create(&dir.join("sorime/wake"), Word { text: "Sorime".into(), language: "eo".into() }).unwrap();
         fs::write(word.dir.join("model.onnx"), model()).unwrap();
-        word.finish(Trained { model: "model.onnx".into(), threshold: 0.5, margin: None, measured: Measured::default() }).unwrap();
+        word.finish(Trained { model: "model.onnx".into(), threshold: 0.5, measured: Measured::default() }).unwrap();
         fs::write(dir.join("sorime.toml"), format!("mode = \"wake\"\n[wake]\nword = \"{}\"\nsilence_ms = 3000\n", word.id)).unwrap();
         fs::write(dir.join("microphone"), "").unwrap();
 
@@ -297,8 +297,7 @@ async fn testing_only_reports() {
     proxy.call_method("Watch", &()).await.unwrap();
     let (sound, _) = sound_with_word();
     world.say(&sound);
-    let signal = timeout(Duration::from_secs(5), heard.next()).await.unwrap().unwrap();
-    assert!(signal.body().deserialize::<bool>().unwrap());
+    assert!(timeout(Duration::from_secs(5), heard.next()).await.unwrap().is_some());
     assert!(timeout(Duration::from_secs(5), levels.next()).await.unwrap().is_some());
     sleep(Duration::from_millis(300)).await;
     assert!(!world.dir.join("part").exists() && !world.dir.join("dictated").exists());

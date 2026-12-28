@@ -2,19 +2,21 @@
 
 mod detector;
 mod listener;
-mod verifier;
 
 pub use detector::{CHUNK, Detector};
-pub use listener::{Heard, Listener};
-pub use verifier::Verifier;
-use verifier::{TAIL, WINDOW};
+pub use listener::Listener;
+use sorime::wake::RATE;
 
-/// The samples at which a recording with these scores is taken for the word, as `Listener` does.
-pub fn hits(scores: &[f32], threshold: f32) -> Vec<usize> {
-    let mut hits: Vec<usize> = Vec::new();
-    for at in scores.iter().zip(1..).filter(|(score, _)| **score >= threshold).map(|(_, piece)| piece * CHUNK) {
-        if hits.last().is_none_or(|last| at - last >= WINDOW) {
-            hits.push(at);
+/// Pieces after a detection in which there is no other one.
+const REST: usize = 2 * RATE as usize / CHUNK;
+
+/// How often a recording with these scores is taken for the word, as `Listener` does.
+pub fn hits(scores: &[f32], threshold: f32) -> usize {
+    let (mut hits, mut next) = (0, 0);
+    for (piece, _) in scores.iter().enumerate().filter(|(_, score)| **score >= threshold) {
+        if piece >= next {
+            hits += 1;
+            next = piece + REST;
         }
     }
     hits

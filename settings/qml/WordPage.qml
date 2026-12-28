@@ -17,12 +17,11 @@ Kirigami.ScrollablePage {
     property bool reading: false
     // First recordings with the word, then as many without it.
     property bool withWord: true
-    // With fewer recordings of each kind the word is harder to find.
+    // Without the recordings of similar words, those start a dictation too.
     readonly property int enough: 30
     property int wanted: enough
     readonly property int count: (withWord ? word?.recordings : word?.others) ?? 0
     property int found: 0
-    property int similar: 0
 
     title: word === null ? Backend.tr("New wake word") : word.text
     header: ErrorBanner {}
@@ -47,7 +46,6 @@ Kirigami.ScrollablePage {
         reading = false;
         Voice.stopRecording();
         found = 0;
-        similar = 0;
         if (step === 1) {
             startRecordings();
         }
@@ -74,12 +72,8 @@ Kirigami.ScrollablePage {
                 page.reading = false;
             }
         }
-        function onHeard(accepted) {
-            if (accepted) {
-                page.found++;
-            } else {
-                page.similar++;
-            }
+        function onHeard() {
+            page.found++;
         }
     }
     Timer {
@@ -172,12 +166,6 @@ Kirigami.ScrollablePage {
                 color: Kirigami.Theme.disabledTextColor
                 wrapMode: Text.Wrap
                 horizontalAlignment: Text.AlignHCenter
-            }
-            Kirigami.InlineMessage {
-                Layout.fillWidth: true
-                type: Kirigami.MessageType.Warning
-                visible: language.currentIndex >= 0 && !Voice.hasSecondLook(language.currentValue)
-                text: Backend.tr("In this language Sorime cannot take a second look at similar words, so they start it more often.")
             }
             Controls.Button {
                 id: create
@@ -272,7 +260,7 @@ Kirigami.ScrollablePage {
                     }
                 }
                 Controls.Button {
-                    enabled: !page.reading && (page.word?.recordings ?? 0) >= page.enough
+                    enabled: !page.reading && page.count >= page.enough
                     highlighted: page.count >= page.wanted
                     text: page.count >= page.wanted ? Backend.tr("Continue") : Backend.tr("Skip")
                     icon.name: "go-next-symbolic"
@@ -387,7 +375,7 @@ Kirigami.ScrollablePage {
                 Timer { id: flash; interval: 900 }
                 Connections {
                     target: Voice
-                    function onHeard(accepted) { if (accepted) flash.restart(); }
+                    function onHeard() { flash.restart(); }
                 }
             }
             Kirigami.Heading {
@@ -403,7 +391,7 @@ Kirigami.ScrollablePage {
                 horizontalAlignment: Text.AlignHCenter
                 wrapMode: Text.Wrap
                 color: Kirigami.Theme.disabledTextColor
-                text: Backend.tr("Heard: %1. Ignored as a similar word: %2. No dictation starts here.").arg(page.found).arg(page.similar)
+                text: Backend.tr("Heard: %1. No dictation starts here.").arg(page.found)
             }
             Controls.Label {
                 Layout.fillWidth: true
@@ -414,18 +402,12 @@ Kirigami.ScrollablePage {
                     if (!w) {
                         return "";
                     }
-                    const parts = [Backend.tr("Found in %1 of %2 tests with your voice").arg(w.own_found).arg(w.own_total)];
-                    if (w.others_total > 0) {
-                        parts.push(Backend.tr("Started by something else you said in %1 of %2 tests").arg(w.others_found).arg(w.others_total));
-                    }
-                    parts.push(Backend.tr("False alarms: %1 in %2 hours").arg(w.false_alarms).arg(w.hours.toFixed(1)));
-                    return parts.join("\n");
+                    return [
+                        Backend.tr("Found in %1 of %2 tests with your voice").arg(w.own_found).arg(w.own_total),
+                        Backend.tr("Started by something else you said in %1 of %2 tests").arg(w.others_found).arg(w.others_total),
+                        Backend.tr("False alarms: %1 in %2 hours").arg(w.false_alarms).arg(w.hours.toFixed(1))
+                    ].join("\n");
                 }
-            }
-            Kirigami.InlineMessage {
-                Layout.fillWidth: true
-                visible: page.word?.trained?.margin === null
-                text: Backend.tr("In this language Sorime cannot take a second look at similar words, so they start it more often.")
             }
             RowLayout {
                 Layout.alignment: Qt.AlignHCenter

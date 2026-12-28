@@ -239,7 +239,7 @@ pub fn threshold(outputs: &[f32], hours: f32, per_hour: f32) -> f32 {
     steps.dedup();
     for step in &steps {
         let limit = *step as f32 / 100.0;
-        if hits(outputs, limit).len() as f32 / hours > per_hour {
+        if hits(outputs, limit) as f32 / hours > per_hour {
             return limit + 0.01;
         }
     }

@@ -6,7 +6,7 @@ pub mod i18n;
 pub mod input_method;
 pub mod languages;
 pub mod models;
-pub mod near;
+mod near;
 pub mod protocol;
 pub mod reading;
 pub mod secret;
