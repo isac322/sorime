@@ -19,7 +19,7 @@ pub const RATE: u32 = 16000;
 pub const BUS_NAME: &str = "io.github.isac322.Sorime.Wake";
 pub const BUS_PATH: &str = "/io/github/isac322/Sorime/Wake";
 
-#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 pub struct Word {
     /// As the user writes it.
     pub text: String,
@@ -148,7 +148,7 @@ impl Entry {
     }
 }
 
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Clone, Copy, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
 pub enum Stage {
     /// Only before the first training.
@@ -159,7 +159,7 @@ pub enum Stage {
 
 /// A line of JSON on the standard output of `sorime-train`, which gets the id of the word as its argument.
 /// It stops at SIGTERM, and goes on where it stopped when it is started again.
-#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[derive(Serialize, Deserialize)]
 #[serde(rename_all = "snake_case", tag = "event")]
 pub enum Progress {
     Step { stage: Stage, done: u64, total: u64, seconds_left: Option<u64> },

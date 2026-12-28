@@ -314,8 +314,7 @@ async fn testing_only_reports() {
     let (sound, _) = sound_with_word();
     world.say(&sound);
     let signal = timeout(Duration::from_secs(5), heard.next()).await.unwrap().unwrap();
-    let (accepted, score, margin): (bool, f64, f64) = signal.body().deserialize().unwrap();
-    assert!(accepted && score > 0.9 && margin.is_nan());
+    assert!(signal.body().deserialize::<bool>().unwrap());
     assert!(timeout(Duration::from_secs(5), levels.next()).await.unwrap().is_some());
     sleep(Duration::from_millis(300)).await;
     assert!(!world.dir.join("part").exists() && !world.dir.join("dictated").exists());

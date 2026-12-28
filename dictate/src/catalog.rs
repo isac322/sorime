@@ -44,7 +44,7 @@ impl Setting {
     }
 }
 
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[derive(PartialEq)]
 pub enum Languages {
     /// Any number of languages, mixed freely.
     Many,

@@ -39,7 +39,7 @@ const RETRY: Duration = Duration::from_secs(2);
 /// In the other mode it ends when nobody has asked for anything this long.
 const UNUSED: Duration = Duration::from_secs(10);
 
-#[derive(Clone, Copy, Debug, PartialEq)]
+#[derive(Clone, Copy, PartialEq)]
 enum State {
     Off,
     Listening,
@@ -63,7 +63,6 @@ impl State {
     }
 }
 
-#[derive(Debug)]
 enum Command {
     Pause(bool),
     Reload,
@@ -206,7 +205,7 @@ impl Program {
                 tray.update(|t| (t.state, t.message) = (*state, message.clone())).await;
             }
         }
-        self.bus.show(self.showing.0, &self.config.wake.word, &self.showing.1).await;
+        self.bus.show(self.showing.0, &self.showing.1).await;
         if self.is_wanted() || self.bus.is_watched() {
             self.unused_since = Instant::now();
         }
@@ -282,7 +281,7 @@ impl Program {
     }
 
     async fn react(&mut self, heard: Heard) {
-        self.bus.heard(heard.accepted, heard.score, heard.margin).await;
+        self.bus.heard(heard.accepted).await;
         if !heard.accepted || self.bus.is_tested() {
             return;
         }

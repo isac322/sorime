@@ -30,10 +30,9 @@ trait Wake {
     #[zbus(property)]
     fn level(&self) -> zbus::Result<f64>;
     #[zbus(signal)]
-    fn heard(&self, accepted: bool, score: f64, margin: f64) -> zbus::Result<()>;
+    fn heard(&self, accepted: bool) -> zbus::Result<()>;
 }
 
-#[derive(Clone, Copy, Debug)]
 pub enum Command {
     Pause,
     Resume,

@@ -15,7 +15,6 @@ use zbus::{
 
 pub struct Service {
     state: State,
-    word: String,
     message: String,
     level: f64,
     commands: mpsc::UnboundedSender<Command>,
@@ -69,12 +68,6 @@ impl Service {
         self.state.name()
     }
 
-    /// Id of the word.
-    #[zbus(property)]
-    fn word(&self) -> &str {
-        &self.word
-    }
-
     /// Why it does not listen, for the user.
     #[zbus(property)]
     fn message(&self) -> &str {
@@ -87,9 +80,8 @@ impl Service {
         self.level
     }
 
-    /// `margin` is not a number if there is no second look.
     #[zbus(signal)]
-    async fn heard(emitter: &SignalEmitter<'_>, accepted: bool, score: f64, margin: f64) -> zbus::Result<()>;
+    async fn heard(emitter: &SignalEmitter<'_>, accepted: bool) -> zbus::Result<()>;
 }
 
 /// What a program on the bus asked for.
@@ -112,7 +104,7 @@ impl Bus {
     /// None if another one runs already.
     pub async fn connect(commands: mpsc::UnboundedSender<Command>) -> zbus::Result<Option<Self>> {
         let connection = Connection::session().await?;
-        let service = Service { state: State::Off, word: String::new(), message: String::new(), level: 0.0, commands: commands.clone() };
+        let service = Service { state: State::Off, message: String::new(), level: 0.0, commands: commands.clone() };
         connection.object_server().at(BUS_PATH, service).await?;
         let reply = connection.request_name_with_flags(BUS_NAME, RequestNameFlags::DO_NOT_QUEUE).await;
         match reply {
@@ -130,13 +122,9 @@ impl Bus {
         Ok(Some(Self { connection, service, clients: HashMap::new(), commands }))
     }
 
-    pub async fn show(&self, state: State, word: &str, message: &str) {
+    pub async fn show(&self, state: State, message: &str) {
         let mut service = self.service.get_mut().await;
         let emitter = self.service.signal_emitter();
-        if service.word != word {
-            word.clone_into(&mut service.word);
-            let _ = service.word_changed(emitter).await;
-        }
         if service.message != message {
             message.clone_into(&mut service.message);
             let _ = service.message_changed(emitter).await;
@@ -154,8 +142,8 @@ impl Bus {
         let _ = service.level_changed(emitter).await;
     }
 
-    pub async fn heard(&self, accepted: bool, score: f32, margin: Option<f32>) {
-        let _ = Service::heard(self.service.signal_emitter(), accepted, score.into(), margin.map_or(f64::NAN, f64::from)).await;
+    pub async fn heard(&self, accepted: bool) {
+        let _ = Service::heard(self.service.signal_emitter(), accepted).await;
     }
 
     pub fn watch(&mut self, name: String, on: bool) {

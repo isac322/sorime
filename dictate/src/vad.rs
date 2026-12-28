@@ -36,7 +36,7 @@ impl Level {
     }
 }
 
-#[derive(Debug, PartialEq, Eq)]
+#[derive(PartialEq)]
 pub enum Change {
     None,
     Started,

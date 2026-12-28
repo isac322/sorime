@@ -16,7 +16,7 @@ never() {
     found=$(git grep --untracked -nIP -e "$pattern" -- "$@" ':!tests/check.sh') && breach "$number" "$why" "$found"
 }
 
-never 2 'words of one script only; use text.rs' 'is_ascii_alpha|is_ascii_punct|eq_ignore_ascii_case' 'dictate/src/*.rs' 'local/src/*.rs' 'proxy/src/*.rs' ':!dictate/src/secret.rs'
+never 2 'words of one script only; use text.rs' 'is_ascii_alpha|is_ascii_punct|eq_ignore_ascii_case' 'dictate/src/*.rs' 'local/src/*.rs' 'proxy/src/*.rs'
 never 2 'a language in the code; languages belong into languages.rs' '"[a-z]{2}-[A-Z]{2}"' 'dictate/src/main.rs' 'dictate/src/catalog.rs' 'local/src' 'proxy/src' 'settings/src' 'settings/qml'
 never 3 'synthetic keys depend on the typing mode' 'ydotool|wtype|xdotool|virtual_keyboard|fake_input|uinput' '*.rs' '*.toml'
 never 10 'deletes text of the user' 'send_delete_surrounding_text|send_keysym' 'proxy/src'

@@ -7,7 +7,7 @@ use crate::{
     phrase::{self, Tensors},
     sound::{SECOND, to_f32},
 };
-use burn::tensor::{Device, Tensor, TensorData, activation::log_sigmoid};
+use burn_tensor::{Device, Tensor, TensorData, activation::log_sigmoid};
 use rand::{SeedableRng, rngs::StdRng};
 use rayon::prelude::*;
 use std::{f64::consts::PI, fs, ops::Range, path::Path, sync::mpsc, thread};

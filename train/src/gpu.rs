@@ -1,5 +1,5 @@
 //! The graphics card that trains.
-use burn::tensor::{Device, DeviceKind};
+use burn_tensor::{Device, DeviceKind};
 use sorime::i18n::tr;
 use wgpu::{Backends, DeviceType, Instance, InstanceDescriptor};
 

@@ -163,7 +163,6 @@ fn words() -> String {
         json!({
             "id": e.id,
             "text": e.word.text,
-            "language": e.word.language,
             "recordings": e.recordings().len(),
             "others": e.others().len(),
             "trained": e.trained.is_some(),

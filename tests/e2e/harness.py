@@ -21,7 +21,7 @@ LATIN, HANGUL, ANTHY = "keyboard-us", "hangul", "anthy"
 KEYS = {c: code for row, first in (("1234567890", 2), ("qwertyuiop", 16), ("asdfghjkl", 30), ("zxcvbnm,.", 44))
         for code, c in enumerate(row, first)}
 KEYS |= {" ": 57, "\n": 28}
-BACKSPACE, TAB, CTRL, SHIFT, SPACE, HOME, LEFT, RIGHT, END = 14, 15, 29, 42, 57, 102, 105, 106, 107
+BACKSPACE, CTRL, SHIFT, SPACE, HOME, LEFT, RIGHT, END = 14, 29, 42, 57, 102, 105, 106, 107
 
 
 def until(condition, what, timeout=15):

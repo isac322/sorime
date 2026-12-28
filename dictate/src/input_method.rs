@@ -18,7 +18,6 @@ pub const PROXY: &str = "sorime-proxy.desktop";
 /// called.
 const DAEMONS: [(&str, &str); 3] = [("kime", "kime"), ("fcitx5", "fcitx"), ("ibus-daemon", "ibus")];
 
-#[derive(Clone, Debug, PartialEq, Eq)]
 pub struct InputMethod {
     /// Name of the desktop file.
     pub id: String,

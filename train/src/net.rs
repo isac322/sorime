@@ -1,6 +1,6 @@
 //! The detector of livekit-wakeword v2 (Apache 2.0), with the tensor names of its PyTorch weights.
 use crate::phrase::Tensors;
-use burn::tensor::{Bool, Device, Distribution, Int, Tensor, TensorData, activation::*, module::*, ops::ConvOptions};
+use burn_tensor::{Bool, Device, Distribution, Int, Tensor, TensorData, activation::*, module::*, ops::ConvOptions};
 use std::collections::BTreeMap;
 
 const HEADS: usize = 4;
