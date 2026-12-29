@@ -15,26 +15,35 @@ Kirigami.ScrollablePage {
     property int step: 0
     // Sentences follow each other until the user pauses.
     property bool reading: false
-    // First recordings with the word, then as many without it.
-    property bool withWord: true
-    // Without the recordings of similar words, those start a dictation too.
-    readonly property int enough: 30
-    property int wanted: enough
-    readonly property int count: (withWord ? word?.recordings : word?.others) ?? 0
+    // Recordings with the word, then without it, then everyday talk.
+    property int part: 0
+    readonly property var recordings: word?.recordings ?? [0, 0, 0]
+    // Without those of similar words and of everyday talk, both start a dictation too.
+    readonly property var enough: [30, 30, 20]
+    property var goals: enough
+    readonly property int wanted: goals[part]
+    readonly property int count: recordings[part]
     property int found: 0
 
     title: word === null ? Backend.tr("New wake word") : word.text
     header: ErrorBanner {}
 
     function startRecordings() {
-        const said = word?.recordings ?? 0;
-        const others = word?.others ?? 0;
-        wanted = Math.max(enough, said, others);
+        const [said, others, talk] = recordings;
+        const both = Math.max(enough[0], said, others);
+        let wanted = [both, both, Math.max(enough[2], talk)];
         // Whoever comes back with everything recorded wants more.
-        if (said === wanted && others === wanted) {
-            wanted += 10;
+        if (wanted.every((goal, i) => recordings[i] === goal)) {
+            wanted = wanted.map(goal => goal + 10);
         }
-        withWord = said < wanted;
+        goals = wanted;
+        part = wanted.findIndex((goal, i) => recordings[i] < goal);
+    }
+
+    // The next part that is not complete, or the last one.
+    function nextPart() {
+        const next = goals.findIndex((goal, i) => i > part && recordings[i] < goal);
+        part = next < 0 ? 2 : next;
     }
 
     onTrainingChanged: {
@@ -51,7 +60,7 @@ Kirigami.ScrollablePage {
         }
         Voice.watch(true, step === 3);
     }
-    Component.onCompleted: step = word === null ? 0 : training ? 2 : word.trained ? 3 : Math.min(word.recordings, word.others) >= enough ? 2 : 1
+    Component.onCompleted: step = word === null ? 0 : training ? 2 : word.trained ? 3 : enough.every((least, i) => recordings[i] >= least) ? 2 : 1
     Component.onDestruction: {
         Voice.stopRecording();
         Voice.watch(true, false);
@@ -62,7 +71,7 @@ Kirigami.ScrollablePage {
         function onRecorded() {
             if (page.count >= page.wanted) {
                 page.reading = false;
-                page.withWord = false;
+                page.nextPart();
             } else if (page.reading) {
                 next.restart();
             }
@@ -80,7 +89,7 @@ Kirigami.ScrollablePage {
         id: next
 
         interval: 700
-        onTriggered: if (page.reading) Voice.record(page.wordId, page.withWord)
+        onTriggered: if (page.reading) Voice.record(page.wordId, page.part)
     }
 
     ColumnLayout {
@@ -200,14 +209,20 @@ Kirigami.ScrollablePage {
                 Layout.alignment: Qt.AlignHCenter
                 visible: page.count < page.wanted
                 font.weight: Font.DemiBold
-                text: page.withWord ? Backend.tr("Part 1 of 2: with your word") : Backend.tr("Part 2 of 2: without your word")
+                text: [Backend.tr("Part 1 of 3: with your word"), Backend.tr("Part 2 of 3: without your word"), Backend.tr("Part 3 of 3: everyday talk")][page.part]
             }
             Kirigami.Heading {
                 Layout.fillWidth: true
                 horizontalAlignment: Text.AlignHCenter
                 wrapMode: Text.Wrap
                 textFormat: Text.PlainText
-                text: page.count >= page.wanted ? Backend.tr("That is enough. Thank you!") : Voice.sentence(page.wordId, page.withWord, page.count).replace(", ", ",\n")
+                text: {
+                    if (page.count >= page.wanted) {
+                        return Backend.tr("That is enough. Thank you!");
+                    }
+                    const sentence = Voice.sentence(page.wordId, page.part, page.count);
+                    return page.part < 2 ? sentence.replace(", ", ",\n") : sentence;
+                }
             }
             Controls.Label {
                 Layout.fillWidth: true
@@ -222,7 +237,11 @@ Kirigami.ScrollablePage {
                     if (Voice.recording) {
                         return Backend.tr("Read it aloud in your usual voice. It goes on by itself.");
                     }
-                    return page.withWord ? Backend.tr("Vary the distance and the loudness a little, as in real use.") : Backend.tr("Sorime learns from these what must not start a dictation. Some of the words do not exist: read them as they are written.");
+                    return [
+                        Backend.tr("Vary the distance and the loudness a little, as in real use."),
+                        Backend.tr("Sorime learns from these what must not start a dictation. Some of the words do not exist: read them as they are written."),
+                        Backend.tr("Sorime learns from these that your voice alone must not start a dictation. Say them as you would to a friend.")
+                    ][page.part];
                 }
             }
             Controls.ProgressBar {
@@ -243,7 +262,7 @@ Kirigami.ScrollablePage {
                     enabled: !Voice.recording && !page.reading && page.count > 0
                     text: Backend.tr("Repeat the last one")
                     icon.name: "edit-undo-symbolic"
-                    onClicked: Voice.removeLastRecording(page.wordId, page.withWord)
+                    onClicked: Voice.removeLastRecording(page.wordId, page.part)
                 }
                 Controls.Button {
                     visible: page.count < page.wanted
@@ -253,20 +272,20 @@ Kirigami.ScrollablePage {
                     onClicked: {
                         page.reading = !page.reading;
                         if (page.reading) {
-                            Voice.record(page.wordId, page.withWord);
+                            Voice.record(page.wordId, page.part);
                         } else {
                             Voice.stopRecording();
                         }
                     }
                 }
                 Controls.Button {
-                    enabled: !page.reading && page.count >= page.enough
+                    enabled: !page.reading && page.count >= page.enough[page.part]
                     highlighted: page.count >= page.wanted
                     text: page.count >= page.wanted ? Backend.tr("Continue") : Backend.tr("Skip")
                     icon.name: "go-next-symbolic"
                     onClicked: {
-                        if (page.withWord) {
-                            page.withWord = false;
+                        if (page.part < 2) {
+                            page.nextPart();
                         } else {
                             page.step = 2;
                         }
@@ -405,8 +424,10 @@ Kirigami.ScrollablePage {
                     return [
                         Backend.tr("Found in %1 of %2 tests with your voice").arg(w.own_found).arg(w.own_total),
                         Backend.tr("Started by something else you said in %1 of %2 tests").arg(w.others_found).arg(w.others_total),
+                        // Older trainings did not test it.
+                        w.talk_total > 0 ? Backend.tr("Started by your everyday talk in %1 of %2 tests").arg(w.talk_found).arg(w.talk_total) : "",
                         Backend.tr("False alarms: %1 in %2 hours").arg(w.false_alarms).arg(w.hours.toFixed(1))
-                    ].join("\n");
+                    ].filter(line => line !== "").join("\n");
                 }
             }
             RowLayout {

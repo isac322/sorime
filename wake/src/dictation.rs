@@ -1,14 +1,6 @@
 //! A dictation that a wake word started: `sorime --stdin`, and the sound for it.
-use sorime::{
-    config,
-    vad::{Change, Pauses},
-    wake::RATE,
-};
-use std::{
-    fs, io,
-    path::Path,
-    process::Stdio,
-};
+use sorime::config;
+use std::{fs, io, path::Path, process::Stdio};
 use tokio::{
     io::AsyncWriteExt,
     process::{Child, Command},
@@ -21,16 +13,13 @@ pub struct Dictation {
     /// None after the last sound.
     sound: Option<mpsc::UnboundedSender<Vec<u8>>>,
     writer: JoinHandle<()>,
-    pauses: Pauses,
-    /// Samples before the first speech, and how many there may be.
-    silent: usize,
-    limit: usize,
 }
 
 impl Dictation {
-    /// `sound` is what was said after the wake word until now.
+    /// `sound` is what was said after the wake word until now. The program ends by itself after the silence,
+    /// because it knows better than the sound alone whether somebody still speaks.
     pub fn start(program: &Path, silence_ms: usize, sound: &[i16]) -> io::Result<Self> {
-        let mut program = Command::new(program).arg("--stdin").stdin(Stdio::piped()).spawn()?;
+        let mut program = Command::new(program).args(["--stdin", "--silence", &silence_ms.to_string()]).stdin(Stdio::piped()).spawn()?;
         let mut input = program.stdin.take().expect("stdin is piped");
         let (sender, mut pieces) = mpsc::unbounded_channel::<Vec<u8>>();
         // The microphone does not wait until the dictation has started.
@@ -41,21 +30,20 @@ impl Dictation {
                 }
             }
         });
-        let limit = silence_ms * RATE as usize / 1000;
-        let mut dictation = Self { program, sound: Some(sender), writer, pauses: Pauses::new(silence_ms), silent: 0, limit };
+        let dictation = Self { program, sound: Some(sender), writer };
         dictation.hear(sound);
         Ok(dictation)
     }
 
-    pub fn hear(&mut self, sound: &[i16]) {
+    pub fn hear(&self, sound: &[i16]) {
         let Some(sender) = &self.sound else { return };
-        // Fails if the dictation was stopped by the shortcut.
+        // Fails after the dictation has stopped.
         let _ = sender.send(sound.iter().flat_map(|s| s.to_le_bytes()).collect());
-        let change = self.pauses.feed(sound.iter().copied(), |_| {});
-        self.silent = if self.pauses.speaking() { 0 } else { self.silent + sound.len() };
-        if change == Change::Ended || self.silent >= self.limit.max(1) {
-            self.finish();
-        }
+    }
+
+    /// Whether only the last text is missing.
+    pub fn is_finishing(&self) -> bool {
+        self.sound.is_none()
     }
 
     /// There is no more sound. The program goes on until the last text is there.
@@ -74,11 +62,32 @@ impl Dictation {
     }
 }
 
-/// Whether some dictation runs. It must not take the lock to find out: a dictation that starts in
-/// this moment would take it for another one.
-pub fn is_running() -> bool {
-    let path = config::runtime_file("sorime.pid");
-    let Some(pid) = fs::read_to_string(path).ok().and_then(|pid| pid.trim().parse::<u32>().ok()) else { return false };
+#[derive(Clone, Copy, PartialEq)]
+pub enum Phase {
+    Recording,
+    /// Its microphone is off, and the last text is on its way.
+    Finishing,
+}
+
+/// The dictation that runs, whatever started it, and its pid. It must not take the lock to find out:
+/// a dictation that starts in this moment would take it for another one.
+fn running() -> Option<(i32, Phase)> {
+    let file = fs::read_to_string(config::runtime_file("sorime.pid")).ok()?;
+    let mut lines = file.lines();
+    let pid = lines.next()?.trim().parse().ok().filter(|pid| *pid > 0)?;
+    let phase = if lines.next().is_some() { Phase::Finishing } else { Phase::Recording };
     // The file of a killed one still has its number.
-    fs::read_to_string(format!("/proc/{pid}/comm")).is_ok_and(|name| name.trim_end() == "sorime")
+    fs::read_to_string(format!("/proc/{pid}/comm")).is_ok_and(|name| name.trim_end() == "sorime").then_some((pid, phase))
+}
+
+pub fn phase() -> Option<Phase> {
+    running().map(|(_, phase)| phase)
+}
+
+/// Ends the dictation that runs as the shortcut does. Its last text still arrives.
+pub fn stop_running() {
+    if let Some((pid, _)) = running() {
+        // SAFETY: only sends a signal.
+        unsafe { libc::kill(pid, libc::SIGTERM) };
+    }
 }

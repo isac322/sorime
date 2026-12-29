@@ -100,6 +100,63 @@ impl Pauses {
     }
 }
 
+/// How long nobody has spoken. `Pauses` starts again at each short noise, so that no quiet word is cut
+/// off. In a room that is not quiet, a pause of some seconds would never end for it. Here only what is
+/// long enough to start an utterance counts as speech.
+pub struct Silence {
+    detector: Box<Detector>,
+    level: Level,
+    rest: Vec<i16>,
+    /// The score of speech.
+    speech: f32,
+    run: usize,
+    frames: usize,
+    heard: bool,
+}
+
+impl Default for Silence {
+    fn default() -> Self {
+        Self::above(SPEECH)
+    }
+}
+
+impl Silence {
+    fn above(speech: f32) -> Self {
+        Self { detector: Detector::default_boxed(), level: Level(0.0), rest: Vec::with_capacity(FRAME_SIZE), speech, run: 0, frames: 0, heard: false }
+    }
+
+    /// Also takes quiet sounds for speech.
+    pub fn careful() -> Self {
+        Self::above(SILENCE)
+    }
+
+    /// Takes 16 kHz audio. Returns the milliseconds since the last speech, or since the start.
+    pub fn feed(&mut self, samples: impl IntoIterator<Item = i16>) -> usize {
+        for sample in samples {
+            self.rest.push(sample);
+            if self.rest.len() < FRAME_SIZE {
+                continue;
+            }
+            self.level.adjust(&mut self.rest, true);
+            self.run = if self.detector.predict_i16(&self.rest) > self.speech { self.run + 1 } else { 0 };
+            self.frames = if self.run >= MIN_SPEECH { 0 } else { self.frames + 1 };
+            self.heard |= self.frames == 0;
+            self.rest.clear();
+        }
+        self.frames * FRAME_MS
+    }
+
+    /// Whether there was speech that is not forgotten.
+    pub fn is_heard(&self) -> bool {
+        self.heard
+    }
+
+    /// Forgets the speech that is longer ago than this.
+    pub fn forget_before(&mut self, ms: usize) {
+        self.heard &= self.frames * FRAME_MS < ms;
+    }
+}
+
 /// 16-bit little-endian samples.
 pub fn samples(data: &[u8]) -> impl Iterator<Item = i16> {
     data.as_chunks().0.iter().map(|s| i16::from_le_bytes(*s))

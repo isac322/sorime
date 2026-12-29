@@ -49,10 +49,10 @@ FormCard.AbstractFormDelegate {
                 wrapMode: Text.Wrap
                 text: {
                     if (root.training) {
-                        return Backend.tr("Training: %1 %").arg(Math.floor(Voice.progress * 100));
+                        return Backend.tr("Training: %1 %").arg(Math.round(Voice.progress * 100));
                     }
                     if (!root.word.trained) {
-                        return Backend.tr("Not trained yet. Recordings: %1").arg(root.word.recordings);
+                        return Backend.tr("Not trained yet. Recordings: %1").arg(root.word.recordings[0]);
                     }
                     return Backend.tr("Found in %1 of %2 tests with your voice").arg(root.word.trained.measured.own_found).arg(root.word.trained.measured.own_total);
                 }

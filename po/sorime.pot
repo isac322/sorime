@@ -8,7 +8,7 @@ msgid ""
 msgstr ""
 "Project-Id-Version: sorime\n"
 "Report-Msgid-Bugs-To: \n"
-"POT-Creation-Date: 2026-12-28 21:02+0900\n"
+"POT-Creation-Date: 2026-12-29 16:23+0900\n"
 "PO-Revision-Date: YEAR-MO-DA HO:MI+ZONE\n"
 "Last-Translator: FULL NAME <EMAIL@ADDRESS>\n"
 "Language-Team: LANGUAGE <LL@li.org>\n"
@@ -346,7 +346,7 @@ msgid ""
 "its Vulkan driver is installed."
 msgstr ""
 
-msgid "There are too few recordings. Record more of both parts."
+msgid "There are too few recordings. Record more of each part."
 msgstr ""
 
 msgid "No wake word can be trained in this language."
@@ -404,7 +404,13 @@ msgstr ""
 msgid "Listening for the wake word. Click to pause."
 msgstr ""
 
-msgid "Dictating"
+msgid "Dictating, started with the wake word. A pause or a click ends it."
+msgstr ""
+
+msgid "Dictating, started with the shortcut. Press it again or click to stop."
+msgstr ""
+
+msgid "The dictation has ended. Its last words are still being written."
 msgstr ""
 
 msgid "Paused. The microphone is off. Click to listen again."
@@ -420,6 +426,9 @@ msgid "Settings…"
 msgstr ""
 
 msgid "Quit"
+msgstr ""
+
+msgid "Stop dictating"
 msgstr ""
 
 msgid "Dictionary"
@@ -509,6 +518,15 @@ msgstr ""
 msgid "Errors are always shown."
 msgstr ""
 
+msgid "Blink in the system tray while dictating"
+msgstr ""
+
+msgid ""
+"A red dot blinks on the icon, over a microphone after the wake word and over "
+"a keyboard after the shortcut. The icon is there only while the wake word is "
+"in use."
+msgstr ""
+
 msgid "Keep the screen unlocked while dictating"
 msgstr ""
 
@@ -522,6 +540,9 @@ msgid "Compare the two"
 msgstr ""
 
 msgid "Writing what you say"
+msgstr ""
+
+msgid "Writing the last words"
 msgstr ""
 
 msgid "Choose a shortcut"
@@ -546,6 +567,15 @@ msgid "Not listening"
 msgstr ""
 
 msgid "Your voice stays on this computer."
+msgstr ""
+
+msgid "Your voice is sent to %1."
+msgstr ""
+
+msgid "A pause does not end it."
+msgstr ""
+
+msgid "A pause does not end it. Press %1 to stop."
 msgstr ""
 
 msgid "Your voice is sent to %1 until you pause."
@@ -867,10 +897,13 @@ msgid ""
 "Write it the way it is spoken."
 msgstr ""
 
-msgid "Part 1 of 2: with your word"
+msgid "Part 1 of 3: with your word"
 msgstr ""
 
-msgid "Part 2 of 2: without your word"
+msgid "Part 2 of 3: without your word"
+msgstr ""
+
+msgid "Part 3 of 3: everyday talk"
 msgstr ""
 
 msgid "That is enough. Thank you!"
@@ -885,6 +918,11 @@ msgstr ""
 msgid ""
 "Sorime learns from these what must not start a dictation. Some of the words "
 "do not exist: read them as they are written."
+msgstr ""
+
+msgid ""
+"Sorime learns from these that your voice alone must not start a dictation. "
+"Say them as you would to a friend."
 msgstr ""
 
 msgid "%1 of %2"
@@ -952,6 +990,9 @@ msgid "Heard: %1. No dictation starts here."
 msgstr ""
 
 msgid "Started by something else you said in %1 of %2 tests"
+msgstr ""
+
+msgid "Started by your everyday talk in %1 of %2 tests"
 msgstr ""
 
 msgid "False alarms: %1 in %2 hours"

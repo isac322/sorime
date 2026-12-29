@@ -15,15 +15,16 @@ use tokio::time::{sleep, timeout};
 use zbus::{Connection, Proxy, connection::Builder, interface};
 
 const RECORDER: &str = "#!/bin/sh\necho \"$@\" > \"$WORLD/arguments\"\necho $$ > \"$WORLD/recorder\"\nexec tail -c +1 -f \"$WORLD/microphone\"\n";
+/// Ends by itself after some sound, if a pause of 3 seconds may end it.
 const DICTATION: &str = "#!/bin/sh
-[ \"$1\" = --stdin ] || exit 1
+[ \"$1 $2\" = '--stdin --silence' ] || exit 1
 echo $$ > \"$XDG_RUNTIME_DIR/sorime.pid\"
-cat > \"$WORLD/part\"
+if [ \"$3\" = 3000 ]; then head -c 120000; else cat; fi > \"$WORLD/part\"
 : > \"$XDG_RUNTIME_DIR/sorime.pid\"
 mv \"$WORLD/part\" \"$WORLD/dictated\"
 ";
-/// Runs until its standard input ends.
-const OTHER: &str = "#!/bin/sh\necho $$ > \"$XDG_RUNTIME_DIR/sorime.pid\"\nread line\n: > \"$XDG_RUNTIME_DIR/sorime.pid\"\n";
+/// Its microphone is off after a line on its standard input, and it runs until the next one.
+const OTHER: &str = "#!/bin/sh\necho $$ > \"$XDG_RUNTIME_DIR/sorime.pid\"\nread line && echo stopping >> \"$XDG_RUNTIME_DIR/sorime.pid\"\nread line\n: > \"$XDG_RUNTIME_DIR/sorime.pid\"\n";
 
 /// A field of a protobuf message that has a length: text, bytes or another message.
 fn field(number: u8, content: impl AsRef<[u8]>) -> Vec<u8> {
@@ -174,6 +175,53 @@ impl World {
         fs::OpenOptions::new().append(true).open(self.dir.join("microphone")).unwrap().write_all(&bytes).unwrap();
     }
 
+    /// The name of the tray icon on the bus.
+    async fn item(&self) -> String {
+        let names = self.bus.call_method(Some("org.freedesktop.DBus"), "/", Some("org.freedesktop.DBus"), "ListNames", &()).await.unwrap();
+        let names: Vec<String> = names.body().deserialize().unwrap();
+        names.into_iter().find(|n| n.starts_with("org.kde.StatusNotifierItem-")).expect("there is an icon")
+    }
+
+    async fn property<T: TryFrom<zbus::OwnedVariant, Error: std::fmt::Debug>>(&self, name: &str) -> T {
+        let (path, properties) = ("/StatusNotifierItem", Some("org.freedesktop.DBus.Properties"));
+        let value = self.bus.call_method(Some(self.item().await), path, properties, "Get", &("org.kde.StatusNotifierItem", name)).await.unwrap();
+        T::try_from(value.body().deserialize::<zbus::OwnedVariant>().unwrap()).unwrap()
+    }
+
+    /// The name of the icon, which is one of those that are installed.
+    async fn icon(&self) -> String {
+        let name: String = self.property("IconName").await;
+        let file = Path::new(env!("CARGO_MANIFEST_DIR")).join("../data/icons").join(format!("{name}.svg"));
+        assert!(file.exists(), "there is no {name}");
+        name
+    }
+
+    async fn click(&self) {
+        let interface = Some("org.kde.StatusNotifierItem");
+        self.bus.call_method(Some(self.item().await), "/StatusNotifierItem", interface, "Activate", &(0, 0)).await.unwrap();
+    }
+
+    /// A dictation that the shortcut started, and the program knows it.
+    async fn other(&self) -> Child {
+        let other = Command::new(self.dir.join("other/sorime")).env("XDG_RUNTIME_DIR", &self.dir).stdin(Stdio::piped()).spawn().unwrap();
+        until("the other dictation runs", || !fs::read_to_string(self.dir.join("sorime.pid")).unwrap_or_default().is_empty()).await;
+        self.say(&[0; CHUNK]);
+        self.wait_for("dictating_by_key").await;
+        other
+    }
+
+    /// The icons while a second and a half of silence is heard, each time it changes.
+    async fn icons(&self) -> Vec<String> {
+        let mut icons = Vec::new();
+        for _ in 0..75 {
+            self.say(&[0; CHUNK]);
+            sleep(Duration::from_millis(20)).await;
+            icons.push(self.icon().await);
+        }
+        icons.dedup();
+        icons
+    }
+
     /// What the last dictation got, when it is at its end.
     async fn dictated(&self) -> Vec<i16> {
         let file = self.dir.join("dictated");
@@ -274,7 +322,7 @@ async fn inv11_another_dictation_is_left_alone() {
     let mut other = Command::new(world.dir.join("other/sorime")).env("XDG_RUNTIME_DIR", &world.dir).stdin(Stdio::piped()).spawn().unwrap();
     until("the other dictation runs", || !fs::read_to_string(world.dir.join("sorime.pid")).unwrap_or_default().is_empty()).await;
     world.say(&sound);
-    world.wait_for("dictating").await;
+    world.wait_for("dictating_by_key").await;
     sleep(Duration::from_millis(500)).await;
     assert!(other.try_wait().unwrap().is_none());
     assert!(!world.dir.join("part").exists() && !world.dir.join("dictated").exists());
@@ -307,4 +355,85 @@ async fn testing_only_reports() {
     world.say(&sound);
     world.say(&[0; 60 * CHUNK]);
     world.dictated().await;
+}
+
+#[tokio::test]
+async fn inv13_the_icon_tells_what_started_a_dictation() {
+    let world = World::new("icon", true).await;
+    world.wait_for("listening").await;
+    let file = world.dir.join("sorime.toml");
+    // Longer than the test.
+    let config = fs::read_to_string(&file).unwrap().replace("3000", "60000");
+    let change = async |config: &str| {
+        fs::write(&file, config).unwrap();
+        world.proxy().await.call_method("Reload", &()).await.unwrap();
+    };
+    change(&config).await;
+    assert_eq!(world.property::<String>("IconThemePath").await, world.dir.join("share/sorime/icons").to_str().unwrap());
+    assert_eq!(world.icons().await, ["sorime-tray-microphone"], "it does not blink while it only listens");
+
+    // Only the dot blinks, and what started the dictation stays.
+    let blinks = |mut icons: Vec<String>, both: [&str; 2]| {
+        icons.sort();
+        icons.dedup();
+        assert_eq!(icons, both);
+    };
+    let mut other = world.other().await;
+    blinks(world.icons().await, ["sorime-tray-keyboard", "sorime-tray-keyboard-dot"]);
+    change(&format!("blink = false\n{config}")).await;
+    sleep(Duration::from_millis(200)).await;
+    assert_eq!(world.icons().await, ["sorime-tray-keyboard-dot"], "the user does not want it to blink");
+    // Its microphone is off, and its last text is on its way.
+    let mut input = other.stdin.take().unwrap();
+    input.write_all(b"\n").unwrap();
+    until("the other dictation has stopped", || fs::read_to_string(world.dir.join("sorime.pid")).unwrap().contains("stopping")).await;
+    world.say(&[0; CHUNK]);
+    world.wait_for("finishing").await;
+    assert_eq!(world.icon().await, "sorime-tray-keyboard");
+    drop(input);
+    other.wait().unwrap();
+
+    change(&config).await;
+    world.say(&sound_with_word().0);
+    world.wait_for("dictating").await;
+    blinks(world.icons().await, ["sorime-tray-microphone", "sorime-tray-microphone-dot"]);
+}
+
+#[tokio::test]
+async fn inv13_a_click_on_the_icon_ends_a_dictation() {
+    let world = World::new("click", true).await;
+    world.wait_for("listening").await;
+    // Only the click can end it within the test.
+    let file = world.dir.join("sorime.toml");
+    let config = fs::read_to_string(&file).unwrap().replace("3000", "60000");
+    fs::write(&file, config).unwrap();
+    world.proxy().await.call_method("Reload", &()).await.unwrap();
+
+    let mut other = world.other().await;
+    world.click().await;
+    until("the click has ended it", || other.try_wait().unwrap().is_some()).await;
+    world.say(&[0; CHUNK]);
+    world.wait_for("listening").await;
+
+    world.say(&sound_with_word().0);
+    world.wait_for("dictating").await;
+    world.click().await;
+    world.dictated().await;
+    world.say(&[0; CHUNK]);
+    world.wait_for("listening").await;
+
+    // Without one a click still switches the microphone off.
+    world.click().await;
+    world.wait_for("paused").await;
+    until("the recorder has ended", || !world.records()).await;
+}
+
+#[tokio::test]
+async fn inv13_a_pause_ends_a_dictation_of_the_shortcut() {
+    let world = World::new("pause-other", true).await;
+    world.wait_for("listening").await;
+    let mut other = world.other().await;
+    world.proxy().await.call_method("Pause", &()).await.unwrap();
+    until("the pause has ended it", || other.try_wait().unwrap().is_some()).await;
+    world.wait_for("paused").await;
 }

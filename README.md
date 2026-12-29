@@ -18,18 +18,18 @@ Your input method keeps working. Sorime runs it unchanged and adds the dictated 
 | Before the first use | nothing | train the word on your graphics card |
 | Weak point | needs a hand on the keyboard | a similar word can start it by mistake |
 
-The wake word is found on your computer only, whichever recognition service you use. Until it is heard, about the last second of sound stays in memory, and nothing is stored or sent. An icon in the system tray shows that Sorime listens, and a click on it pauses it and switches the microphone off.
+The wake word is found on your computer only, whichever recognition service you use. Until it is heard, about the last second of sound stays in memory, and nothing is stored or sent. An icon in the system tray shows that Sorime listens, and a click on it pauses it and switches the microphone off. During a dictation it shows a microphone after the wake word and a keyboard after the shortcut, with a red dot that blinks; **General** can turn the blinking off. A click then ends the dictation instead. The dot is gone as soon as nothing more is recorded, also while the last words are still being written.
 
 ### Your own wake word
 
-**Dictation -> Create a wake word** asks for the word, lets you read it 30 times and then 30 similar words and other sentences, and trains a model. Your recordings stay on your computer. You can keep several words and switch between them.
+**Dictation -> Create a wake word** asks for the word, lets you read it 30 times, then 30 similar words and other sentences, then 20 lines of everyday talk, each one or two sentences long, and trains a model. Your recordings stay on your computer. You can keep several words and switch between them.
 
 The model learns the word from your voice alone, so other people rarely start it. Each of them needs a word of their own.
 
 - Training needs a graphics card with Vulkan and downloads about 0.8 GB once. It took 12 to 28 minutes on an RTX 3070 next to other work, the only card on which it was tried.
 - Languages: Chinese, English, French, German, Italian, Japanese, Korean, Portuguese, Russian, Spanish. Only Korean was tried, with one word and one voice.
-- There, after 40 recordings of each kind, the word was found in 50 of 50 tests, also quiet, in a room, with noise and next to somebody else who talks. Similar words and other sentences started nothing in 50 tests, and neither did 0.6 hours of other people and noise. The tests used 20 recordings that the training did not hear, made at the same times as the others.
-- Record the word as loudly and as quietly as you will say it. A first model, without quiet recordings, missed all ten that were about 20 dB quieter. **Improve it** adds recordings to a word.
+- There, after 40 recordings of the word, 40 of similar words and other sentences and 20 of everyday talk, the word was found in 47 of 50 tests, also quiet, in a room, with noise and next to somebody else who talks. Similar words and other sentences started nothing in 50 tests, everyday talk of the same voice nothing in 92, and neither did 0.6 hours of other people and noise. The tests used a quarter of the recordings, which the training did not hear, made at the same times as the others.
+- Record the word as loudly and as quietly as you will say it. A first model, without quiet recordings, missed all ten that were about 20 dB quieter. **Improve it** adds recordings to a word. If you trained it before Sorime asked for everyday talk, it asks for that first: without it, unrelated words in your own voice can start a dictation.
 - The window shows the numbers of your own word after the training.
 
 ## Speech recognition
@@ -126,7 +126,7 @@ sudo tar -xzf sorime-*.tar.gz -C /usr/local --strip-components=1
 If you installed Sorime in another way before, remove that first. To remove these programs, choose your input method again in System Settings → Virtual Keyboard, and then:
 
 ```sh
-sudo rm -r /usr/local/bin/sorime{,-local,-proxy,-settings,-train,-wake} /usr/local/lib/sorime /usr/local/share/applications/sorime{,-proxy,-settings}.desktop /usr/local/share/locale/*/LC_MESSAGES/sorime.mo /usr/local/share/licenses/sorime
+sudo rm -r /usr/local/bin/sorime{,-local,-proxy,-settings,-train,-wake} /usr/local/lib/sorime /usr/local/share/applications/sorime{,-proxy,-settings}.desktop /usr/local/share/sorime /usr/local/share/locale/*/LC_MESSAGES/sorime.mo /usr/local/share/licenses/sorime
 ```
 
 ### From the sources

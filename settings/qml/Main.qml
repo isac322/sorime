@@ -28,6 +28,8 @@ Kirigami.ApplicationWindow {
 
     // One page at a time, also in a wide window.
     pageStack.columnView.columnResizeMode: Kirigami.ColumnView.SingleColumn
+    // A page can be read only after it has slid in, for 400 ms by default.
+    pageStack.columnView.scrollDuration: Kirigami.Units.shortDuration
 
     globalDrawer: Kirigami.GlobalDrawer {
         modal: !root.wideScreen

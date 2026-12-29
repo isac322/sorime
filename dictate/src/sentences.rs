@@ -1,8 +1,10 @@
-//! Everyday sentences that the user reads for the training of a wake word, after the word and
-//! without it. Every language says the same.
+//! What the user reads for the training of a wake word. Every language says the same.
 use crate::languages;
 
-const SENTENCES: &[(&str, &[&str])] = &[
+type Texts = &'static [(&'static str, &'static [&'static str])];
+
+/// Everyday sentences, after the word and without it.
+const SENTENCES: Texts = &[
     (
         "de",
         &[
@@ -295,10 +297,274 @@ const SENTENCES: &[(&str, &[&str])] = &[
     ),
 ];
 
+/// What people say to each other all day, one or two sentences at a time. The short ones matter: a detector
+/// takes a few syllables after silence for the word more easily than a long sentence.
+const TALK: Texts = &[
+    (
+        "de",
+        &[
+            "Warte mal kurz.",
+            "Ja, stimmt. Machen wir es so.",
+            "Was essen wir zu Mittag? Ich habe richtig Hunger.",
+            "Nein, nicht das da.",
+            "Ich habe schlecht geschlafen. Heute gehe ich früh ins Bett.",
+            "Das Wetter ist heute wirklich schön. Gehen wir spazieren?",
+            "Ach so, verstehe.",
+            "Der Bus war heute Morgen voll, also bin ich gelaufen.",
+            "Wo hast du das gekauft? Das sieht richtig gut aus.",
+            "Das weiß ich noch nicht.",
+            "Mein Handy ist fast leer. Hast du ein Ladegerät?",
+            "Wir haben gestern einen Film gesehen, aber das Ende war langweilig.",
+            "Wirklich? Das wusste ich gar nicht.",
+            "Der Laden um die Ecke macht um acht zu.",
+            "Entschuldige, ich habe dich nicht gehört. Sagst du das noch mal?",
+            "Hier ist es viel zu kalt.",
+            "Nächsten Dienstag habe ich nachmittags einen Termin beim Zahnarzt.",
+            "Lass es einfach dort liegen. Ich räume es später weg.",
+            "Wie viel hat das gekostet? Das ist billiger als gedacht.",
+            "Gute Nacht. Bis morgen.",
+        ],
+    ),
+    (
+        "en",
+        &[
+            "Hold on a second.",
+            "Yes, that's right. Let's do it that way.",
+            "What should we have for lunch? I'm really hungry.",
+            "No, not that one.",
+            "I slept badly last night. I'll go to bed early today.",
+            "The weather is lovely today. How about a walk?",
+            "Oh, I see.",
+            "The bus was full this morning, so I walked.",
+            "Where did you buy that? It looks really good.",
+            "I don't know yet.",
+            "My phone is almost empty. Do you have a charger?",
+            "We watched a film yesterday, but the end was boring.",
+            "Really? I had no idea.",
+            "The shop around the corner closes at eight.",
+            "Sorry, I didn't hear you. Could you say that again?",
+            "It's too cold in here.",
+            "I have a dentist appointment next Tuesday afternoon.",
+            "Just leave it there. I'll clean it up later.",
+            "How much was it? That's cheaper than I thought.",
+            "Good night. See you tomorrow.",
+        ],
+    ),
+    (
+        "es",
+        &[
+            "Espera un momento.",
+            "Sí, es verdad. Hagámoslo así.",
+            "¿Qué comemos hoy? Tengo mucha hambre.",
+            "No, ese no.",
+            "Anoche dormí mal. Hoy me acuesto temprano.",
+            "Hoy hace muy buen tiempo. ¿Damos un paseo?",
+            "Ah, ya entiendo.",
+            "El autobús iba lleno esta mañana, así que vine andando.",
+            "¿Dónde lo compraste? Se ve muy bien.",
+            "Todavía no lo sé.",
+            "Casi no me queda batería. ¿Tienes un cargador?",
+            "Ayer vimos una película, pero el final fue aburrido.",
+            "¿En serio? No tenía ni idea.",
+            "La tienda de la esquina cierra a las ocho.",
+            "Perdona, no te he oído. ¿Puedes repetirlo?",
+            "Aquí hace demasiado frío.",
+            "El martes que viene tengo cita con el dentista por la tarde.",
+            "Déjalo ahí. Luego lo recojo yo.",
+            "¿Cuánto costó? Es más barato de lo que pensaba.",
+            "Buenas noches. Hasta mañana.",
+        ],
+    ),
+    (
+        "fr",
+        &[
+            "Attends une seconde.",
+            "Oui, c'est vrai. Faisons comme ça.",
+            "On mange quoi à midi ? J'ai vraiment faim.",
+            "Non, pas celui-là.",
+            "J'ai mal dormi cette nuit. Ce soir, je me couche tôt.",
+            "Il fait très beau aujourd'hui. On va se promener ?",
+            "Ah, je vois.",
+            "Le bus était plein ce matin, alors je suis venu à pied.",
+            "Tu as acheté ça où ? C'est vraiment joli.",
+            "Je ne sais pas encore.",
+            "Mon téléphone est presque vide. Tu as un chargeur ?",
+            "On a regardé un film hier, mais la fin était ennuyeuse.",
+            "Vraiment ? Je n'en savais rien.",
+            "Le magasin du coin ferme à huit heures.",
+            "Pardon, je n'ai pas entendu. Tu peux répéter ?",
+            "Il fait trop froid ici.",
+            "J'ai rendez-vous chez le dentiste mardi prochain après-midi.",
+            "Laisse ça là. Je rangerai plus tard.",
+            "C'était combien ? C'est moins cher que je pensais.",
+            "Bonne nuit. À demain.",
+        ],
+    ),
+    (
+        "it",
+        &[
+            "Aspetta un attimo.",
+            "Sì, è vero. Facciamo così.",
+            "Cosa mangiamo a pranzo? Ho proprio fame.",
+            "No, non quello.",
+            "Stanotte ho dormito male. Oggi vado a letto presto.",
+            "Oggi il tempo è bellissimo. Facciamo una passeggiata?",
+            "Ah, ho capito.",
+            "Stamattina l'autobus era pieno, così sono venuto a piedi.",
+            "Dove l'hai comprato? È davvero bello.",
+            "Non lo so ancora.",
+            "Ho il telefono quasi scarico. Hai un caricatore?",
+            "Ieri abbiamo visto un film, ma il finale era noioso.",
+            "Davvero? Non ne avevo idea.",
+            "Il negozio all'angolo chiude alle otto.",
+            "Scusa, non ti ho sentito. Puoi ripetere?",
+            "Qui fa troppo freddo.",
+            "Martedì prossimo ho il dentista nel pomeriggio.",
+            "Lascialo pure lì. Lo metto a posto dopo.",
+            "Quanto costava? È meno caro di quanto pensassi.",
+            "Buonanotte. A domani.",
+        ],
+    ),
+    (
+        "ja",
+        &[
+            "ちょっと待って。",
+            "うん、そうだね。そうしよう。",
+            "お昼は何を食べようか。すごくお腹がすいた。",
+            "ううん、それじゃなくて。",
+            "昨日はよく眠れなかった。今日は早く寝るね。",
+            "今日は本当にいい天気だね。散歩に行かない？",
+            "ああ、なるほど。",
+            "今朝はバスがいっぱいだったから歩いてきた。",
+            "それ、どこで買ったの？すごくいいね。",
+            "まだ分からない。",
+            "携帯の電池がもうほとんどない。充電器ある？",
+            "昨日映画を見たけど、最後が退屈だった。",
+            "本当に？全然知らなかった。",
+            "角の店は八時に閉まるよ。",
+            "ごめん、聞こえなかった。もう一回言ってくれる？",
+            "ここは寒すぎる。",
+            "来週の火曜日の午後に歯医者の予約がある。",
+            "そこに置いておいて。後で片付けるから。",
+            "いくらだったの？思ったより安いね。",
+            "おやすみ。また明日。",
+        ],
+    ),
+    (
+        "ko",
+        &[
+            "잠깐만 기다려 봐.",
+            "응, 맞아. 그렇게 하자.",
+            "점심은 뭐 먹을까? 배가 너무 고파.",
+            "아니, 그거 말고.",
+            "어젯밤에 잠을 설쳤어. 오늘은 일찍 잘래.",
+            "오늘 날씨 진짜 좋다. 산책이나 갈까?",
+            "아, 그렇구나.",
+            "아침에 버스가 꽉 차서 그냥 걸어왔어.",
+            "그거 어디서 샀어? 정말 좋아 보인다.",
+            "아직 잘 모르겠어.",
+            "휴대폰 배터리가 거의 없네. 혹시 충전기 있어?",
+            "어제 영화를 봤는데 끝이 좀 지루했어.",
+            "진짜? 전혀 몰랐어.",
+            "모퉁이에 있는 가게는 여덟 시에 닫아.",
+            "미안, 못 들었어. 다시 한번 말해 줄래?",
+            "여기 너무 춥다.",
+            "다음 주 화요일 오후에 치과 예약이 있어.",
+            "거기 그냥 둬. 내가 나중에 치울게.",
+            "얼마였어? 생각보다 싸네.",
+            "잘 자. 내일 봐.",
+        ],
+    ),
+    (
+        "pt",
+        &[
+            "Espera um momento.",
+            "Sim, é verdade. Vamos fazer assim.",
+            "O que vamos almoçar? Estou com muita fome.",
+            "Não, esse não.",
+            "Dormi mal esta noite. Hoje vou deitar cedo.",
+            "O tempo está ótimo hoje. Vamos dar um passeio?",
+            "Ah, entendi.",
+            "O ônibus estava cheio de manhã, então vim a pé.",
+            "Onde você comprou isso? Parece muito bom.",
+            "Ainda não sei.",
+            "Meu celular está quase sem bateria. Você tem um carregador?",
+            "Ontem vimos um filme, mas o final foi chato.",
+            "Sério? Eu não fazia ideia.",
+            "A loja da esquina fecha às oito.",
+            "Desculpa, não ouvi. Pode repetir?",
+            "Aqui está frio demais.",
+            "Na próxima terça à tarde tenho dentista.",
+            "Pode deixar aí. Depois eu arrumo.",
+            "Quanto custou? É mais barato do que eu pensava.",
+            "Boa noite. Até amanhã.",
+        ],
+    ),
+    (
+        "ru",
+        &[
+            "Подожди минутку.",
+            "Да, точно. Давай так и сделаем.",
+            "Что будем на обед? Я очень хочу есть.",
+            "Нет, не это.",
+            "Я плохо спал ночью. Сегодня лягу пораньше.",
+            "Сегодня отличная погода. Может, погуляем?",
+            "А, понятно.",
+            "Утром автобус был полный, и я пошёл пешком.",
+            "Где ты это купил? Выглядит очень хорошо.",
+            "Я пока не знаю.",
+            "Телефон почти разрядился. У тебя есть зарядка?",
+            "Вчера мы смотрели фильм, но конец был скучный.",
+            "Правда? Я и не знал.",
+            "Магазин за углом закрывается в восемь.",
+            "Извини, я не расслышал. Можешь повторить?",
+            "Здесь слишком холодно.",
+            "В следующий вторник днём я иду к зубному.",
+            "Оставь это там. Я потом уберу.",
+            "Сколько это стоило? Дешевле, чем я думал.",
+            "Спокойной ночи. До завтра.",
+        ],
+    ),
+    (
+        "zh",
+        &[
+            "等一下。",
+            "嗯，对。就这么办吧。",
+            "中午吃什么？我好饿。",
+            "不，不是那个。",
+            "昨晚没睡好。今天我要早点睡。",
+            "今天天气真好。去散散步吧？",
+            "哦，原来是这样。",
+            "早上公交车太挤了，我就走过来了。",
+            "你在哪儿买的？看起来真不错。",
+            "我还不知道。",
+            "我的手机快没电了。你有充电器吗？",
+            "昨天看了一部电影，可是结尾有点无聊。",
+            "真的吗？我完全不知道。",
+            "拐角那家店八点关门。",
+            "不好意思，我没听清。能再说一遍吗？",
+            "这里太冷了。",
+            "下周二下午我约了牙医。",
+            "放在那儿就行。我待会儿收拾。",
+            "多少钱？比我想的便宜。",
+            "晚安。明天见。",
+        ],
+    ),
+];
+
+fn of(texts: Texts, language: &str) -> &'static [&'static str] {
+    let base = languages::base(language);
+    texts.iter().find(|(code, _)| *code == base).map_or(&[], |(_, s)| s)
+}
+
 /// Empty for a language in which no wake word can be trained. Takes a BCP-47 code.
 pub fn sentences(language: &str) -> &'static [&'static str] {
-    let base = languages::base(language);
-    SENTENCES.iter().find(|(code, _)| *code == base).map_or(&[], |(_, s)| s)
+    of(SENTENCES, language)
+}
+
+/// The same for everyday talk.
+pub fn talk(language: &str) -> &'static [&'static str] {
+    of(TALK, language)
 }
 
 /// Base codes of the languages in which a wake word can be trained.
@@ -316,6 +582,7 @@ mod tests {
         assert_eq!(languages().count(), 10);
         for language in languages() {
             assert_eq!(sentences(language).iter().collect::<HashSet<_>>().len(), 24, "{language}");
+            assert_eq!(talk(language).iter().collect::<HashSet<_>>().len(), 20, "{language}");
         }
         assert_eq!(sentences("pt-BR"), sentences("pt"));
         assert!(sentences("").is_empty() && sentences("tlh").is_empty());

@@ -9,7 +9,7 @@ use sorime::{
     i18n::{self, trf},
     models, reading, sentences,
     vad::{self, Change, Pauses},
-    wake::{self, Entry, Progress, RATE, Stage, Word},
+    wake::{self, Entry, Progress, RATE, Said, Stage, Word},
 };
 use std::{
     env, fs,
@@ -91,15 +91,15 @@ pub mod qobject {
         fn remove(self: Pin<&mut Self>, id: &QString);
         #[qinvokable]
         fn change_silence(self: Pin<&mut Self>, ms: i32);
-        /// What to read aloud for a recording, with the word or without it.
+        /// What to read aloud for a recording. `part` is a place in `Said::ALL`.
         #[qinvokable]
-        fn sentence(&self, id: &QString, with_word: bool, index: i32) -> QString;
+        fn sentence(&self, id: &QString, part: i32, index: i32) -> QString;
         #[qinvokable]
-        fn record(self: Pin<&mut Self>, id: &QString, with_word: bool);
+        fn record(self: Pin<&mut Self>, id: &QString, part: i32);
         #[qinvokable]
         fn stop_recording(self: Pin<&mut Self>);
         #[qinvokable]
-        fn remove_last_recording(self: Pin<&mut Self>, id: &QString, with_word: bool);
+        fn remove_last_recording(self: Pin<&mut Self>, id: &QString, part: i32);
         /// Bytes that a training of this word has to download first.
         #[qinvokable]
         fn download_size(&self, id: &QString) -> f64;
@@ -157,8 +157,7 @@ fn words() -> String {
         json!({
             "id": e.id,
             "text": e.word.text,
-            "recordings": e.recordings().len(),
-            "others": e.others().len(),
+            "recordings": Said::ALL.map(|said| e.recordings(said).len()),
             "trained": e.trained,
             "started": e.dir.join("progress.jsonl").exists(),
         })
@@ -366,13 +365,14 @@ impl qobject::Voice {
         self.change(|c| c.wake.silence_ms = ms as usize);
     }
 
-    fn sentence(&self, id: &QString, with_word: bool, index: i32) -> QString {
+    fn sentence(&self, id: &QString, part: i32, index: i32) -> QString {
         let Ok(entry) = Entry::load(&wake::dir(), &id.to_string()) else { return QString::default() };
-        QString::from(&to_read(&entry, with_word, index as usize))
+        QString::from(&reading::text(&entry.word, Said::ALL[part as usize], index as usize))
     }
 
-    fn record(mut self: Pin<&mut Self>, id: &QString, with_word: bool) {
+    fn record(mut self: Pin<&mut Self>, id: &QString, part: i32) {
         let Ok(entry) = Entry::load(&wake::dir(), &id.to_string()) else { return };
+        let said = Said::ALL[part as usize];
         if self.recording {
             return;
         }
@@ -390,10 +390,11 @@ impl qobject::Voice {
             });
             let result = audio.and_then(|audio| {
                 let Some(audio) = audio else { return Ok(false) };
-                let index = recordings(&entry, with_word).len();
-                let directory = entry.dir.join(if with_word { "recordings" } else { "others" });
+                let index = entry.recordings(said).len();
+                let directory = entry.dir.join(said.directory());
                 let file = directory.join(format!("{index:03}"));
-                let text = fs::create_dir_all(&directory).and_then(|()| fs::write(file.with_extension("txt"), to_read(&entry, with_word, index)));
+                let text =
+                    fs::create_dir_all(&directory).and_then(|()| fs::write(file.with_extension("txt"), reading::text(&entry.word, said, index)));
                 text.and_then(|()| save_wav(&file.with_extension("wav"), &audio)).map_err(|e| trf("Could not save: {}", e))?;
                 Ok(true)
             });
@@ -415,8 +416,8 @@ impl qobject::Voice {
         self.stop_recording.store(true, Ordering::Relaxed);
     }
 
-    fn remove_last_recording(mut self: Pin<&mut Self>, id: &QString, with_word: bool) {
-        let last = Entry::load(&wake::dir(), &id.to_string()).ok().and_then(|e| recordings(&e, with_word).pop());
+    fn remove_last_recording(mut self: Pin<&mut Self>, id: &QString, part: i32) {
+        let last = Entry::load(&wake::dir(), &id.to_string()).ok().and_then(|e| e.recordings(Said::ALL[part as usize]).pop());
         if let Some(last) = last {
             let removed = fs::remove_file(&last).and_then(|()| fs::remove_file(last.with_extension("txt")));
             if let Err(e) = removed {
@@ -511,7 +512,8 @@ impl qobject::Voice {
                     Stage::Measure => "measure",
                 };
                 self.as_mut().set_stage(QString::from(name));
-                self.as_mut().set_progress(done as f64 / total.max(1) as f64);
+                // Whole percents: each change draws the window again.
+                self.as_mut().set_progress((done * 100 / total.max(1)) as f64 / 100.0);
                 self.set_minutes_left(seconds_left.map_or(-1, |s| s.div_ceil(60) as i32));
             }
             Progress::Finished => {
@@ -550,14 +552,6 @@ impl qobject::Voice {
         self.ask(Ask::Watch(watching));
         self.ask(Ask::Testing(testing));
     }
-}
-
-fn recordings(entry: &Entry, with_word: bool) -> Vec<PathBuf> {
-    if with_word { entry.recordings() } else { entry.others() }
-}
-
-fn to_read(entry: &Entry, with_word: bool, index: usize) -> String {
-    if with_word { reading::with_word(&entry.word, index) } else { reading::without_word(&entry.word, index) }
 }
 
 #[cfg(test)]

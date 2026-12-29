@@ -1,5 +1,5 @@
 //! The files of an unfinished training, in the directory of its word.
-use sorime::wake::Entry;
+use sorime::wake::{Entry, Said};
 use std::{
     fs,
     hash::{DefaultHasher, Hash, Hasher},
@@ -17,7 +17,7 @@ impl Work {
     pub fn open(entry: &Entry) -> io::Result<Self> {
         let work = Self { dir: entry.dir.join("work") };
         let mut hash = DefaultHasher::new();
-        for recordings in [entry.recordings(), entry.others()] {
+        for recordings in Said::ALL.map(|said| entry.recordings(said)) {
             recordings.len().hash(&mut hash);
             for path in recordings {
                 let about = fs::metadata(&path)?;
@@ -59,7 +59,7 @@ mod tests {
         let entry = Entry::create(&root, Word { text: "open sesame".into(), language: "en".into() }).unwrap();
         fs::write(Work::open(&entry).unwrap().learned(), "values").unwrap();
         assert!(Work::open(&entry).unwrap().learned().exists());
-        for directory in ["recordings", "others"] {
+        for directory in Said::ALL.map(Said::directory) {
             fs::create_dir_all(entry.dir.join(directory)).unwrap();
             fs::write(entry.dir.join(directory).join("000.wav"), "voice").unwrap();
             let work = Work::open(&entry).unwrap();

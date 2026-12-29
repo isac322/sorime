@@ -64,6 +64,7 @@ pub mod qobject {
         #[qproperty(QString, source)]
         #[qproperty(bool, interim)]
         #[qproperty(bool, notifications)]
+        #[qproperty(bool, blink)]
         #[qproperty(bool, keep_awake)]
         #[qproperty(QStringList, vocabulary)]
         #[qproperty(QStringList, replacement_from)]
@@ -192,6 +193,7 @@ pub struct BackendRust {
     source: QString,
     interim: bool,
     notifications: bool,
+    blink: bool,
     keep_awake: bool,
     vocabulary: QStringList,
     replacement_from: QStringList,
@@ -262,6 +264,7 @@ impl BackendRust {
             source: Some(self.source.to_string()).filter(|s| !s.is_empty()),
             interim: self.interim,
             notifications: self.notifications,
+            blink: self.blink,
             keep_awake: self.keep_awake,
             input_method: Some(self.input_method.to_string()).filter(|s| !s.is_empty()),
             vocabulary: strings(&self.vocabulary),
@@ -322,6 +325,7 @@ impl qobject::Backend {
                 self.as_mut().set_source(QString::from(c.source.as_deref().unwrap_or_default()));
                 self.as_mut().set_interim(c.interim);
                 self.as_mut().set_notifications(c.notifications);
+                self.as_mut().set_blink(c.blink);
                 self.as_mut().set_keep_awake(c.keep_awake);
                 self.as_mut().set_input_method(QString::from(c.input_method.as_deref().unwrap_or_default()));
                 self.as_mut().set_vocabulary(list(&c.vocabulary));

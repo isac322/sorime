@@ -52,6 +52,7 @@ for program in sorime sorime-proxy sorime-settings; do
     grep -q "^Exec=/usr/local/bin/$program\$" "/usr/local/share/applications/$program.desktop" || fail "$program.desktop"
 done
 [ -f /usr/local/share/locale/ko/LC_MESSAGES/sorime.mo ] || fail 'no translations'
+[ -f /usr/local/share/sorime/icons/sorime-tray-microphone.svg ] || fail 'no icons'
 for program in kde-inhibit kreadconfig6 kwriteconfig6 notify-send pw-dump pw-record secret-tool wl-copy; do
     command -v "$program" >/dev/null || fail "$program is not a dependency"
 done
