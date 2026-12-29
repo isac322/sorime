@@ -369,8 +369,8 @@ async fn inv13_the_icon_tells_what_started_a_dictation() {
         world.proxy().await.call_method("Reload", &()).await.unwrap();
     };
     change(&config).await;
-    assert_eq!(world.property::<String>("IconThemePath").await, world.dir.join("share/icons").to_str().unwrap());
-    assert_eq!(world.icons().await, ["sorime-microphone"], "it does not blink while it only listens");
+    assert_eq!(world.property::<String>("IconThemePath").await, world.dir.join("share/sorime/icons").to_str().unwrap());
+    assert_eq!(world.icons().await, ["sorime-tray-microphone"], "it does not blink while it only listens");
 
     // Only the dot blinks, and what started the dictation stays.
     let blinks = |mut icons: Vec<String>, both: [&str; 2]| {
@@ -379,24 +379,24 @@ async fn inv13_the_icon_tells_what_started_a_dictation() {
         assert_eq!(icons, both);
     };
     let mut other = world.other().await;
-    blinks(world.icons().await, ["sorime-keyboard", "sorime-keyboard-dot"]);
+    blinks(world.icons().await, ["sorime-tray-keyboard", "sorime-tray-keyboard-dot"]);
     change(&format!("blink = false\n{config}")).await;
     sleep(Duration::from_millis(200)).await;
-    assert_eq!(world.icons().await, ["sorime-keyboard-dot"], "the user does not want it to blink");
+    assert_eq!(world.icons().await, ["sorime-tray-keyboard-dot"], "the user does not want it to blink");
     // Its microphone is off, and its last text is on its way.
     let mut input = other.stdin.take().unwrap();
     input.write_all(b"\n").unwrap();
     until("the other dictation has stopped", || fs::read_to_string(world.dir.join("sorime.pid")).unwrap().contains("stopping")).await;
     world.say(&[0; CHUNK]);
     world.wait_for("finishing").await;
-    assert_eq!(world.icon().await, "sorime-keyboard");
+    assert_eq!(world.icon().await, "sorime-tray-keyboard");
     drop(input);
     other.wait().unwrap();
 
     change(&config).await;
     world.say(&sound_with_word().0);
     world.wait_for("dictating").await;
-    blinks(world.icons().await, ["sorime-microphone", "sorime-microphone-dot"]);
+    blinks(world.icons().await, ["sorime-tray-microphone", "sorime-tray-microphone-dot"]);
 }
 
 #[tokio::test]

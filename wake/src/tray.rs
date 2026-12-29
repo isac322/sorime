@@ -65,21 +65,22 @@ impl ksni::Tray for Tray {
     }
 
     /// The icons are our own, in one style: those of some themes are hard to see on some panels. They are files,
-    /// because the desktop gives only those the color of the panel.
+    /// because the desktop gives only those the color of the panel. They are not in `share/icons`: Plasma looks
+    /// for the icons there in a list of directories from its start, and does not find what was installed later.
     fn icon_theme_path(&self) -> String {
-        let dir = env::current_exe().ok().and_then(|exe| Some(exe.parent()?.parent()?.join("share/icons")));
+        let dir = env::current_exe().ok().and_then(|exe| Some(exe.parent()?.parent()?.join("share/sorime/icons")));
         dir.map(|d| d.display().to_string()).unwrap_or_default()
     }
 
     fn icon_name(&self) -> String {
         match self.state {
-            State::Listening => "sorime-microphone",
-            State::Off | State::Paused | State::Error | State::NoMicrophone => "sorime-microphone-off",
+            State::Listening => "sorime-tray-microphone",
+            State::Off | State::Paused | State::Error | State::NoMicrophone => "sorime-tray-microphone-off",
             State::Dictating | State::DictatingByKey | State::Finishing => match (self.kind, self.lit && self.is_dictating()) {
-                (Kind::Microphone, true) => "sorime-microphone-dot",
-                (Kind::Microphone, false) => "sorime-microphone",
-                (Kind::Keyboard, true) => "sorime-keyboard-dot",
-                (Kind::Keyboard, false) => "sorime-keyboard",
+                (Kind::Microphone, true) => "sorime-tray-microphone-dot",
+                (Kind::Microphone, false) => "sorime-tray-microphone",
+                (Kind::Keyboard, true) => "sorime-tray-keyboard-dot",
+                (Kind::Keyboard, false) => "sorime-tray-keyboard",
             },
         }
         .into()
