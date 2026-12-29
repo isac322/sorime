@@ -16,7 +16,9 @@ FormCard.FormCardPage {
     readonly property var provider: JSON.parse(Backend.providers()).find(p => p.id === Backend.provider) ?? null
     readonly property bool recognizerReady: provider !== null && (provider.local ? Backend.modelReady : Backend.hasKey || Backend.apiKeyCommand !== "" || Backend.baseUrl !== "")
     readonly property bool listening: wake && Voice.state === "listening"
-    readonly property bool dictating: Voice.state === "dictating"
+    // Only a dictation after the wake word ends by itself.
+    readonly property bool byKey: Voice.state === "dictating_by_key"
+    readonly property bool dictating: byKey || Voice.state === "dictating"
 
     title: Backend.tr("Dictation")
     header: ErrorBanner {}
@@ -70,7 +72,7 @@ FormCard.FormCardPage {
             // A page below another one stays "visible".
             level: page.isCurrentPage ? Voice.level : 0
             tint: page.dictating ? Kirigami.Theme.positiveTextColor : Kirigami.Theme.highlightColor
-            icon: page.wake ? "audio-input-microphone-symbolic" : "input-keyboard-symbolic"
+            icon: page.wake && !page.byKey ? "audio-input-microphone-symbolic" : "input-keyboard-symbolic"
         }
         Kirigami.Heading {
             Layout.fillWidth: true
@@ -106,8 +108,14 @@ FormCard.FormCardPage {
                 if (page.wake && Voice.message !== "") {
                     return Voice.message;
                 }
+                const local = page.provider === null || page.provider.local;
+                if (page.byKey) {
+                    const place = local ? Backend.tr("Your voice stays on this computer.") : Backend.tr("Your voice is sent to %1.").arg(page.provider.name);
+                    const end = Backend.shortcut === "" ? Backend.tr("A pause does not end it.") : Backend.tr("A pause does not end it. Press %1 to stop.").arg(Backend.shortcut);
+                    return place + " " + end;
+                }
                 if (page.dictating) {
-                    return page.provider === null || page.provider.local ? Backend.tr("Your voice stays on this computer.") : Backend.tr("Your voice is sent to %1 until you pause.").arg(page.provider.name);
+                    return local ? Backend.tr("Your voice stays on this computer.") : Backend.tr("Your voice is sent to %1 until you pause.").arg(page.provider.name);
                 }
                 if (page.listening) {
                     return Backend.tr("The microphone is on, and only this computer listens. Nothing is stored or sent before the word.");

@@ -36,6 +36,8 @@ use tray::Tray;
 /// A microphone that sends nothing for this long is gone. A busy computer can be late.
 const NO_SOUND: Duration = Duration::from_secs(5);
 const RETRY: Duration = Duration::from_secs(2);
+/// How long the icon shows each of its two pictures during a dictation.
+const BLINK_MS: u128 = 700;
 /// In the other mode it ends when nobody has asked for anything this long.
 const UNUSED: Duration = Duration::from_secs(10);
 
@@ -44,7 +46,10 @@ enum State {
     Off,
     Listening,
     Paused,
+    /// After the wake word.
     Dictating,
+    /// Started by the shortcut. Only the shortcut ends it.
+    DictatingByKey,
     NoMicrophone,
     Error,
 }
@@ -57,6 +62,7 @@ impl State {
             Self::Listening => "listening",
             Self::Paused => "paused",
             Self::Dictating => "dictating",
+            Self::DictatingByKey => "dictating_by_key",
             Self::NoMicrophone => "no_microphone",
             Self::Error => "error",
         }
@@ -65,6 +71,8 @@ impl State {
 
 enum Command {
     Pause(bool),
+    /// Ends the dictation, and listens again.
+    StopDictation,
     Reload,
     Quit,
     /// With a token for the focus.
@@ -108,6 +116,9 @@ struct Program {
     shown: Arc<AtomicBool>,
     /// What the icon and the bus show.
     showing: (State, String),
+    /// Since when it shows this state.
+    since: Instant,
+    lit: bool,
     paused: bool,
     microphone: Option<Microphone>,
     /// Sound does arrive.
@@ -139,8 +150,10 @@ impl Program {
             (State::Error, problem.clone())
         } else if !self.may_listen() {
             (State::Error, tr("The desktop has no system tray that shows when Sorime listens. So it does not listen."))
-        } else if self.dictation.is_some() || self.other_dictation {
+        } else if self.dictation.is_some() {
             (State::Dictating, String::new())
+        } else if self.other_dictation {
+            (State::DictatingByKey, String::new())
         } else if !self.alive {
             (State::NoMicrophone, tr("The microphone is not available. Sorime listens again as soon as it is back."))
         } else {
@@ -190,12 +203,22 @@ impl Program {
             self.last_sound = Instant::now();
         }
         let now = self.state();
-        if now != self.showing {
+        let changed = now != self.showing;
+        if changed {
             self.showing = now;
-            let (state, message) = &self.showing;
+            self.since = Instant::now();
+        }
+        let (state, message) = &self.showing;
+        // The sound of the microphone comes often enough to need no other clock.
+        let blinks = self.config.blink && matches!(state, State::Dictating | State::DictatingByKey);
+        let lit = !blinks || (self.since.elapsed().as_millis() / BLINK_MS).is_multiple_of(2);
+        if changed || lit != self.lit {
+            self.lit = lit;
             if let Some(tray) = &self.tray {
-                tray.update(|t| (t.state, t.message) = (*state, message.clone())).await;
+                tray.update(|t| (t.state, t.message, t.lit) = (*state, message.clone(), lit)).await;
             }
+        }
+        if changed {
             self.bus.show(*state, message).await;
         }
         if self.is_wanted() || self.bus.is_watched() {
@@ -212,7 +235,7 @@ impl Program {
             }
         } else if self.tray.is_none() {
             let (state, message) = self.showing.clone();
-            let tray = Tray { state, message, shown: self.shown.clone(), commands: self.commands.clone() };
+            let tray = Tray { state, message, lit: self.lit, shown: self.shown.clone(), commands: self.commands.clone() };
             self.shown.store(true, Relaxed);
             match tray.show().await {
                 Ok(tray) => self.tray = Some(tray),
@@ -231,6 +254,13 @@ impl Program {
         }
         if let Some(dictation) = &mut self.dictation {
             dictation.finish();
+        }
+    }
+
+    fn stop_dictation(&mut self) {
+        match &mut self.dictation {
+            Some(dictation) => dictation.finish(),
+            None => dictation::stop_running(),
         }
     }
 
@@ -311,8 +341,13 @@ impl Program {
     async fn handle(&mut self, event: Event) -> bool {
         match event {
             Event::Command(Command::Quit) => return false,
+            Event::Command(Command::StopDictation) => self.stop_dictation(),
             Event::Command(Command::Pause(paused)) => {
                 self.paused = paused;
+                // It would show that the microphone is off.
+                if paused {
+                    self.stop_dictation();
+                }
                 if !paused && self.problem.is_some() {
                     self.reload();
                 }
@@ -381,6 +416,8 @@ async fn run() -> Result<(), String> {
         problem: None,
         shown: Arc::new(AtomicBool::new(false)),
         showing: (State::Off, String::new()),
+        since: Instant::now(),
+        lit: true,
         paused: false,
         microphone: None,
         alive: true,

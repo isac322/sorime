@@ -74,11 +74,22 @@ impl Dictation {
     }
 }
 
-/// Whether some dictation runs. It must not take the lock to find out: a dictation that starts in
-/// this moment would take it for another one.
-pub fn is_running() -> bool {
-    let path = config::runtime_file("sorime.pid");
-    let Some(pid) = fs::read_to_string(path).ok().and_then(|pid| pid.trim().parse::<u32>().ok()) else { return false };
+/// The pid of the dictation that runs, whatever started it. It must not take the lock to find out:
+/// a dictation that starts in this moment would take it for another one.
+fn running() -> Option<i32> {
+    let pid = fs::read_to_string(config::runtime_file("sorime.pid")).ok()?.trim().parse().ok().filter(|pid| *pid > 0)?;
     // The file of a killed one still has its number.
-    fs::read_to_string(format!("/proc/{pid}/comm")).is_ok_and(|name| name.trim_end() == "sorime")
+    fs::read_to_string(format!("/proc/{pid}/comm")).is_ok_and(|name| name.trim_end() == "sorime").then_some(pid)
+}
+
+pub fn is_running() -> bool {
+    running().is_some()
+}
+
+/// Ends the dictation that runs as the shortcut does. Its last text still arrives.
+pub fn stop_running() {
+    if let Some(pid) = running() {
+        // SAFETY: only sends a signal.
+        unsafe { libc::kill(pid, libc::SIGTERM) };
+    }
 }

@@ -18,7 +18,7 @@ Your input method keeps working. Sorime runs it unchanged and adds the dictated 
 | Before the first use | nothing | train the word on your graphics card |
 | Weak point | needs a hand on the keyboard | a similar word can start it by mistake |
 
-The wake word is found on your computer only, whichever recognition service you use. Until it is heard, about the last second of sound stays in memory, and nothing is stored or sent. An icon in the system tray shows that Sorime listens, and a click on it pauses it and switches the microphone off.
+The wake word is found on your computer only, whichever recognition service you use. Until it is heard, about the last second of sound stays in memory, and nothing is stored or sent. An icon in the system tray shows that Sorime listens, and a click on it pauses it and switches the microphone off. During a dictation it blinks, with a microphone after the wake word and with a keyboard after the shortcut; **General** can turn the blinking off. A click then ends the dictation instead.
 
 ### Your own wake word
 

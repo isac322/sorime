@@ -67,6 +67,17 @@ FormCard.FormCardPage {
         }
         FormCard.FormDelegateSeparator {}
         FormCard.FormSwitchDelegate {
+            text: Backend.tr("Blink in the system tray while dictating")
+            description: Backend.tr("With a microphone after the wake word, and with a keyboard after the shortcut. The icon is there only while the wake word is in use.")
+            checked: Backend.blink
+            onToggled: {
+                Backend.blink = checked;
+                Backend.save();
+                Voice.apply();
+            }
+        }
+        FormCard.FormDelegateSeparator {}
+        FormCard.FormSwitchDelegate {
             text: Backend.tr("Keep the screen unlocked while dictating")
             checked: Backend.keepAwake
             onToggled: {

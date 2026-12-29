@@ -53,6 +53,8 @@ pub struct Config {
     /// Show text that may still change while speaking.
     pub interim: bool,
     pub notifications: bool,
+    /// The icon of `sorime-wake` blinks during a dictation.
+    pub blink: bool,
     /// Keep the screen from locking during a dictation.
     pub keep_awake: bool,
     /// Desktop file name of the input method behind the proxy. None: detected.
@@ -99,6 +101,7 @@ impl Default for Config {
             source: None,
             interim: true,
             notifications: true,
+            blink: true,
             keep_awake: true,
             input_method: None,
             vocabulary: Vec::new(),
