@@ -15,7 +15,8 @@ use sorime::{
     i18n::tr,
     languages,
     models::{self, ENCODER, NOISE, VOICES, Voices},
-    wake::{Entry, Stage, Word},
+    sentences::sentences,
+    wake::{Entry, Said, Stage, Word},
 };
 use std::{
     fs,
@@ -32,7 +33,7 @@ const LEARNED: usize = 85;
 const PER_HOUR: f32 = 0.5;
 
 /// Every 4th recording is not used here, so that it can tell how well the word is found.
-pub fn part(recordings: Vec<PathBuf>, held_out: bool) -> impl Iterator<Item = PathBuf> {
+fn part(recordings: Vec<PathBuf>, held_out: bool) -> impl Iterator<Item = PathBuf> {
     recordings.into_iter().enumerate().filter(move |(i, _)| (i % 4 == 0) == held_out).map(|(_, path)| path)
 }
 
@@ -61,37 +62,73 @@ fn recording(path: &Path) -> Option<(Vec<f32>, String)> {
     Some((sound, fs::read_to_string(path.with_extension("txt")).ok()?))
 }
 
-/// The recordings of the user, with the word and without it.
-fn own(entry: &Entry) -> Result<(Vec<Clip>, Vec<Clip>), String> {
+/// What is said in `sound` from the sample `from` on, without the silence around it. None if that is less than
+/// a short word.
+fn speech_from(sound: &[f32], from: usize) -> Option<Vec<i16>> {
+    const SHORTEST: usize = SECOND * 4 / 10;
+    /// Around the speech, for its quiet first and last sounds.
+    const KEPT: usize = SECOND / 20;
+    let sound = sound.get(from..)?;
+    let audible = sound::peak(sound) * 0.05;
+    let first = sound.iter().position(|s| s.abs() > audible)?.saturating_sub(KEPT);
+    let last = sound.iter().rposition(|s| s.abs() > audible)? + KEPT;
+    let speech = &sound[first..last.min(sound.len())];
+    (speech.len() >= SHORTEST).then(|| sound::to_i16(speech))
+}
+
+/// The recordings of the user.
+pub struct Own {
+    /// With the word and without it.
+    pub words: Vec<Clip>,
+    pub others: Vec<Clip>,
+    /// Everything he says besides the word and similar ones, also after them.
+    pub talk: Vec<Vec<i16>>,
+}
+
+/// The recordings that the training uses, or those that it does not.
+pub fn own(entry: &Entry, held_out: bool) -> Result<Own, String> {
+    /// The end of a word is not found exactly.
+    const UNSURE: usize = SECOND / 10;
     let mut finder = Letters::open()?;
     let mut end = |sound: &[f32], text: &str, start: &str| -> Result<Option<usize>, String> {
         let (text, first) = (finder.spell(text), finder.spell(start).len());
         Ok(finder.listen(sound)?.end(&text, first))
     };
-    let (mut words, mut others) = (Vec::new(), Vec::new());
-    for (sound, text) in part(entry.recordings(), false).filter_map(|p| recording(&p)) {
+    let recorded = |said| part(entry.recordings(said), held_out).filter_map(|p| recording(&p));
+    let (mut words, mut others, mut talk) = (Vec::new(), Vec::new(), Vec::new());
+    for (sound, text) in recorded(Said::Word) {
         let word = &entry.word.text;
         if let Some(end) = end(&sound, &text, word)? {
+            if text != *word {
+                talk.extend(speech_from(&sound, end + UNSURE));
+            }
             words.push(Clip { sound: sound::to_i16(&sound), end });
         }
     }
-    for (sound, text) in part(entry.others(), false).filter_map(|p| recording(&p)) {
-        // What follows a similar word matters most.
-        let similar = match text.split_once(',') {
-            Some((similar, _)) => end(&sound, &text, similar)?,
-            None => None,
-        };
-        others.push(Clip { sound: sound::to_i16(&sound), end: similar.unwrap_or(sound.len()) });
+    for (sound, text) in recorded(Said::Other) {
+        let mut clip = Clip { sound: sound::to_i16(&sound), end: sound.len() };
+        if sentences(&entry.word.language).contains(&text.as_str()) {
+            talk.extend(speech_from(&sound, 0));
+        } else if let Some((similar, _)) = text.split_once(',')
+            && let Some(end) = end(&sound, &text, similar)?
+        {
+            // What follows a similar word matters most.
+            clip.end = end;
+            talk.extend(speech_from(&sound, end + UNSURE));
+        }
+        others.push(clip);
     }
-    if words.len().min(others.len()) < LEAST {
-        return Err(tr("There are too few recordings. Record more of both parts."));
-    }
-    Ok((words, others))
+    talk.extend(recorded(Said::Talk).filter_map(|(sound, _)| speech_from(&sound, 0)));
+    Ok(Own { words, others, talk })
 }
 
 /// Everything that a training hears, and what it is calibrated with.
 fn corpus(entry: &Entry) -> Result<(Corpus, Surroundings), String> {
-    let (words, others) = own(entry)?;
+    let Own { words, others, talk: own_talk } = own(entry, false)?;
+    if words.len().min(others.len()).min(own_talk.len()) < LEAST {
+        return Err(tr("There are too few recordings. Record more of each part."));
+    }
+    let own_talk: Vec<_> = own_talk.iter().map(|s| loud(s)).collect();
     let (mut speech, mut other_speech, mut talk) = (Vec::new(), Vec::new(), Vec::new());
     for voices in VOICES {
         let (learned, other) = speech_of(&entry.word, voices)?;
@@ -107,14 +144,16 @@ fn corpus(entry: &Entry) -> Result<(Corpus, Surroundings), String> {
     let around = Surroundings { rooms: rooms(), noise: Pool(noise.concat()), speech: Pool(speech.concat()) };
     let other = Surroundings { rooms: rooms(), noise: Pool(other_noise.concat()), speech: Pool(other_speech.concat()) };
     eprintln!(
-        "{} recordings of the word, {} without it, {} sentences of others, {:.1} h of speech, {:.1} h of noise",
+        "{} recordings of the word, {} without it, {} pieces of everyday talk ({} s), {} sentences of others, {:.1} h of speech, {:.1} h of noise",
         words.len(),
         others.len(),
+        own_talk.len(),
+        own_talk.iter().map(Vec::len).sum::<usize>() / SECOND,
         talk.len(),
         around.speech.0.len() as f32 / 3600.0 / SECOND as f32,
         around.noise.0.len() as f32 / 3600.0 / SECOND as f32
     );
-    Ok((Corpus { words, others, talk, around }, other))
+    Ok((Corpus { words, others, own_talk, talk, around }, other))
 }
 
 /// With the highest peak that is possible.
@@ -148,4 +187,21 @@ pub fn learn(entry: &Entry, work: &Work, parts: usize) -> Result<(), String> {
     let zero = fit::calibrate(&trained, &other, PER_HOUR, &device)?;
     let new = work.model().with_extension("new");
     fs::write(&new, export::onnx(&trained, zero)).and_then(|()| fs::rename(new, work.model())).map_err(|e| e.to_string())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn everyday_talk_is_what_follows_the_word() {
+        let said = |seconds: f32, loudness: f32| vec![loudness; (seconds * SECOND as f32) as usize];
+        // The word, a pause, a sentence and silence.
+        let sound = [said(1.0, 0.8), said(0.3, 0.001), said(2.0, 0.4), said(0.9, 0.001)].concat();
+        let talk = speech_from(&sound, SECOND).unwrap();
+        assert!(talk.len().abs_diff(2 * SECOND) <= SECOND / 10, "{}", talk.len());
+        assert!(talk.iter().all(|s| *s < 16_000), "nothing of the word");
+        assert_eq!(speech_from(&sound[..SECOND + SECOND / 4], SECOND), None, "too short");
+        assert_eq!(speech_from(&sound, sound.len() + 1), None, "the word ends with the recording");
+    }
 }

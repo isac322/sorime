@@ -16,9 +16,12 @@ pub const SCORED: usize = 8;
 const WORD: usize = 64;
 /// Sentences without the word that end near the end of the window.
 const OTHERS: usize = 48;
-const SPEECH: usize = 144;
+/// Everyday talk of the user, as often as the word. With less of it the detector learned that his voice alone
+/// is the word, and short pieces of any sentence set it off.
+const OWN_TALK: usize = 64;
+const SPEECH: usize = 80;
 const NOISE: usize = 32;
-pub const CLIPS: usize = WORD + OTHERS + SPEECH + NOISE;
+pub const CLIPS: usize = WORD + OTHERS + OWN_TALK + SPEECH + NOISE;
 /// Of the sentences without the word, those by other people. Near misses alone made music and noise
 /// set the detector off.
 const OTHER_SPEECH: f64 = 0.75;
@@ -38,6 +41,8 @@ pub struct Corpus {
     /// By the user, with the word and without it.
     pub words: Vec<Clip>,
     pub others: Vec<Clip>,
+    /// By the user: speech without the word and without words like it.
+    pub own_talk: Vec<Vec<i16>>,
     /// By other people, in the language of the word.
     pub talk: Vec<Vec<i16>>,
     pub around: Surroundings,
@@ -101,9 +106,39 @@ impl Corpus {
         change_speed(rng, all, end)
     }
 
+    /// A piece of everyday talk as short as a word with silence before it, or pieces that fill the window.
+    fn chat(&self, rng: &mut StdRng) -> Vec<f32> {
+        /// So that a cut does not click.
+        const FADE: usize = SECOND / 100;
+        let short = rng.random_bool(0.5);
+        let longest = if short { 1.0 } else { 2.5 };
+        let mut sound = Vec::new();
+        loop {
+            let all = &self.own_talk[rng.random_range(0..self.own_talk.len())];
+            let length = ((rng.random_range(0.4..longest) * SECOND as f32) as usize).min(all.len());
+            let start = rng.random_range(0..=all.len() - length);
+            let mut piece = to_f32(&all[start..start + length]);
+            for i in 0..FADE.min(length / 2) {
+                let gain = i as f32 / FADE as f32;
+                piece[i] *= gain;
+                piece[length - 1 - i] *= gain;
+            }
+            sound.extend(piece);
+            // It can become shorter by a fifth.
+            if short || sound.len() > WINDOW * 5 / 4 {
+                break;
+            }
+        }
+        let end = sound.len();
+        let (sound, end) = change_speed(rng, sound, end);
+        let after = if short { rng.random_range(0..SECOND * 6 / 5) } else { 0 };
+        place(&sound, end, (WINDOW - after) as isize)
+    }
+
     /// The sound of a clip before it is mixed with others, and where the word ends in it.
     fn clip(&self, rng: &mut StdRng, row: usize) -> (Vec<f32>, Option<usize>) {
-        const SPEECH_FROM: usize = WORD + OTHERS;
+        const OWN_TALK_FROM: usize = WORD + OTHERS;
+        const SPEECH_FROM: usize = OWN_TALK_FROM + OWN_TALK;
         const NOISE_FROM: usize = SPEECH_FROM + SPEECH;
         let seconds = |s: f32| (s * SECOND as f32) as isize;
         match row {
@@ -113,7 +148,7 @@ impl Corpus {
                 let at = WINDOW as isize - seconds(rng.random_range(0.0..0.6));
                 (place(&sound, end, at), Some(at as usize))
             }
-            WORD..SPEECH_FROM => {
+            WORD..OWN_TALK_FROM => {
                 let (sound, end) = if rng.random_bool(OTHER_SPEECH) {
                     let talk = to_f32(&self.talk[rng.random_range(0..self.talk.len())]);
                     let end = talk.len();
@@ -124,6 +159,7 @@ impl Corpus {
                 };
                 (place(&sound, end, WINDOW as isize - seconds(rng.random_range(-0.3..1.2))), None)
             }
+            OWN_TALK_FROM..SPEECH_FROM => (self.chat(rng), None),
             SPEECH_FROM..NOISE_FROM => (to_f32(self.around.speech.piece(rng, WINDOW)), None),
             _ => (vec![0.0; WINDOW], None),
         }

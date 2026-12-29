@@ -8,7 +8,7 @@ msgid ""
 msgstr ""
 "Project-Id-Version: sorime\n"
 "Report-Msgid-Bugs-To: \n"
-"POT-Creation-Date: 2026-12-28 21:02+0900\n"
+"POT-Creation-Date: 2026-12-29 13:49+0900\n"
 "PO-Revision-Date: YEAR-MO-DA HO:MI+ZONE\n"
 "Last-Translator: FULL NAME <EMAIL@ADDRESS>\n"
 "Language-Team: LANGUAGE <LL@li.org>\n"
@@ -346,7 +346,7 @@ msgid ""
 "its Vulkan driver is installed."
 msgstr ""
 
-msgid "There are too few recordings. Record more of both parts."
+msgid "There are too few recordings. Record more of each part."
 msgstr ""
 
 msgid "No wake word can be trained in this language."
@@ -867,10 +867,13 @@ msgid ""
 "Write it the way it is spoken."
 msgstr ""
 
-msgid "Part 1 of 2: with your word"
+msgid "Part 1 of 3: with your word"
 msgstr ""
 
-msgid "Part 2 of 2: without your word"
+msgid "Part 2 of 3: without your word"
+msgstr ""
+
+msgid "Part 3 of 3: everyday talk"
 msgstr ""
 
 msgid "That is enough. Thank you!"
@@ -885,6 +888,11 @@ msgstr ""
 msgid ""
 "Sorime learns from these what must not start a dictation. Some of the words "
 "do not exist: read them as they are written."
+msgstr ""
+
+msgid ""
+"Sorime learns from these that your voice alone must not start a dictation. "
+"Say them as you would to a friend."
 msgstr ""
 
 msgid "%1 of %2"
@@ -952,6 +960,9 @@ msgid "Heard: %1. No dictation starts here."
 msgstr ""
 
 msgid "Started by something else you said in %1 of %2 tests"
+msgstr ""
+
+msgid "Started by your everyday talk in %1 of %2 tests"
 msgstr ""
 
 msgid "False alarms: %1 in %2 hours"

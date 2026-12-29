@@ -1,9 +1,8 @@
 //! Wake words: their files, and what the programs that train, find and show them tell each other.
 //!
 //! Each wake word has a directory with `word.toml`, the recordings of the user, and after the training a model
-//! and `trained.toml`. He says the word in `recordings/`, and something else in `others/`. `trained.toml` names
-//! the model and is written last, so that a word is either trained or not, and a new training replaces the old
-//! model in one step.
+//! and `trained.toml`. `Said` names the directories of the recordings. `trained.toml` names the model and is
+//! written last, so that a word is either trained or not, and a new training replaces the old model in one step.
 use crate::models;
 use serde::{Deserialize, Serialize};
 use std::{
@@ -27,6 +26,29 @@ pub struct Word {
     pub language: String,
 }
 
+/// What the user says in a recording.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub enum Said {
+    Word,
+    /// Similar words, and sentences.
+    Other,
+    /// What he says all day. Words from before this was asked for have none.
+    Talk,
+}
+
+impl Said {
+    /// In the order in which they are recorded.
+    pub const ALL: [Self; 3] = [Self::Word, Self::Other, Self::Talk];
+
+    pub fn directory(self) -> &'static str {
+        match self {
+            Self::Word => "recordings",
+            Self::Other => "others",
+            Self::Talk => "talk",
+        }
+    }
+}
+
 /// How well a trained word was found in recordings that the training did not use.
 #[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
 #[serde(default)]
@@ -37,6 +59,9 @@ pub struct Measured {
     /// The same for recordings of something else that set the detector off.
     pub others_found: u32,
     pub others_total: u32,
+    /// The same for everyday talk of the user, whole and in pieces as short as a word.
+    pub talk_found: u32,
+    pub talk_total: u32,
     pub false_alarms: u32,
     /// Hours of other speech, music and noise in which the false alarms were counted.
     pub hours: f64,
@@ -108,18 +133,9 @@ impl Entry {
         ids.iter().filter_map(|id| Self::load(root, id).ok()).collect()
     }
 
-    /// The user says the word.
-    pub fn recordings(&self) -> Vec<PathBuf> {
-        self.sounds("recordings")
-    }
-
-    /// The user says something else, similar or not.
-    pub fn others(&self) -> Vec<PathBuf> {
-        self.sounds("others")
-    }
-
-    fn sounds(&self, directory: &str) -> Vec<PathBuf> {
-        let files = fs::read_dir(self.dir.join(directory)).into_iter().flatten().flatten();
+    /// Oldest first.
+    pub fn recordings(&self, said: Said) -> Vec<PathBuf> {
+        let files = fs::read_dir(self.dir.join(said.directory())).into_iter().flatten().flatten();
         let mut files: Vec<_> = files.map(|e| e.path()).filter(|p| p.extension().is_some_and(|e| e == "wav")).collect();
         files.sort();
         files
@@ -186,11 +202,18 @@ mod tests {
         entry.finish(trained("b.onnx")).unwrap();
         assert!(!entry.dir.join("a.onnx").exists());
         assert_eq!(Entry::all(&root), [entry.clone()]);
-        assert_eq!(entry.recordings().len(), 1);
+        assert_eq!(entry.recordings(Said::Word).len(), 1);
 
         assert!(Entry::load(&root, "../other").is_err(), "stays below its directory");
         entry.remove().unwrap();
         assert!(Entry::all(&root).is_empty());
         fs::remove_dir_all(root).unwrap();
+    }
+
+    #[test]
+    fn inv08_a_word_that_an_older_version_trained_stays_in_use() {
+        let old = "model = \"a.onnx\"\nthreshold = 0.3\nmargin = -7.7\n[measured]\nown_found = 50\nown_total = 50\n";
+        let trained: Trained = toml::from_str(old).unwrap();
+        assert_eq!((trained.measured.own_found, trained.measured.talk_total), (50, 0));
     }
 }

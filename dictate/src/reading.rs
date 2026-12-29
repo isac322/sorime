@@ -1,5 +1,10 @@
 //! What the user reads aloud for the training of a wake word: the word, and what must not start a dictation.
-use crate::{near::near_misses, sentences::sentences, text, wake::Word};
+use crate::{
+    near::near_misses,
+    sentences::{self, sentences},
+    text,
+    wake::{Said, Word},
+};
 
 /// Only the letters, to find a word in any spacing.
 fn letters(text: &str) -> String {
@@ -11,8 +16,22 @@ pub fn contains(text: &str, word: &Word) -> bool {
     letters(text).contains(&letters(&word.text))
 }
 
+/// What to read for the recording `index` of its kind.
+pub fn text(word: &Word, said: Said, index: usize) -> String {
+    match said {
+        Said::Word => with_word(word, index),
+        Said::Other => without_word(word, index),
+        Said::Talk => talk(word, index),
+    }
+}
+
+fn talk(word: &Word, index: usize) -> String {
+    let texts: Vec<_> = sentences::talk(&word.language).iter().filter(|t| !contains(t, word)).collect();
+    texts.get(index % texts.len().max(1)).map_or_else(String::new, |t| t.to_string())
+}
+
 /// The word alone now and then, otherwise with a sentence after it, as in real use.
-pub fn with_word(word: &Word, index: usize) -> String {
+fn with_word(word: &Word, index: usize) -> String {
     let sentences = sentences(&word.language);
     if index % 5 == 4 || sentences.is_empty() {
         return word.text.clone();
@@ -21,7 +40,7 @@ pub fn with_word(word: &Word, index: usize) -> String {
 }
 
 /// Two words that are similar to the wake word, then a sentence with neither.
-pub fn without_word(word: &Word, index: usize) -> String {
+fn without_word(word: &Word, index: usize) -> String {
     let near: Vec<_> = near_misses(word).into_iter().filter(|w| !contains(w, word)).collect();
     let sentences: Vec<_> = sentences(&word.language).iter().filter(|s| !contains(s, word)).collect();
     let (round, place) = (index / 3, index % 3);
@@ -64,6 +83,9 @@ mod tests {
             assert!((0..30).all(|i| contains(&with_word(&word, i), &word)), "{language}");
             assert!(others.iter().all(|t| !t.is_empty() && !contains(t, &word)), "{text}: {others:?}");
             assert!(others.iter().collect::<HashSet<_>>().len() >= 20, "{text}: {others:?}");
+            let talk: Vec<_> = (0..20).map(|i| talk(&word, i)).collect();
+            assert!(talk.iter().all(|t| !t.is_empty() && !contains(t, &word)), "{text}: {talk:?}");
+            assert!(talk.iter().collect::<HashSet<_>>().len() >= 18, "{text}: {talk:?}");
         }
     }
 }
