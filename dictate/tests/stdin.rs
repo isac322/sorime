@@ -178,11 +178,11 @@ fn voice() -> Vec<u8> {
 }
 
 /// The pause is a second, and somebody else goes on speaking.
-fn dictate_in_noise(name: &str, texts: &'static [&str]) -> (Duration, Vec<String>) {
+fn dictate_in_noise(name: &str, model: &str, texts: &'static [&str]) -> (Duration, Vec<String>) {
     let world = World::new(name);
     let (address, service) = service(texts);
     let config = format!(
-        "provider = \"gemini\"\nnotifications = false\nkeep_awake = false\ninterim = false\n[providers.gemini]\nbase_url = \"{address}\"\napi_key_command = \"echo key\"\n"
+        "provider = \"gemini\"\nnotifications = false\nkeep_awake = false\ninterim = false\n[providers.gemini]\nmodel = \"{model}\"\nbase_url = \"{address}\"\napi_key_command = \"echo key\"\n"
     );
     fs::write(world.dir.join("sorime.toml"), config).unwrap();
     let mut dictation = world.start(&["--stdin", "--silence", "1000"]);
@@ -210,7 +210,7 @@ fn inv11_the_end_of_a_sentence_starts_the_pause() {
         r#"{"interimInputTranscription":{"text":"a b c d"}}"#,
         r#"{"inputTranscription":{"text":"a b c d."}}"#,
     ];
-    let (rest, texts) = dictate_in_noise("sentence", texts);
+    let (rest, texts) = dictate_in_noise("sentence", "", texts);
     assert!((0.9..1.8).contains(&rest.as_secs_f32()), "{rest:?}");
     assert_eq!(texts[0], "Ca b c d.");
 }
@@ -218,7 +218,8 @@ fn inv11_the_end_of_a_sentence_starts_the_pause() {
 #[test]
 fn inv11_the_last_word_starts_the_pause_if_its_sentence_does_not_end() {
     let texts = &[r#"{"interimInputTranscription":{"text":"a"}}"#, r#"{"interimInputTranscription":{"text":"a b"}}"#];
-    let (rest, texts) = dictate_in_noise("word", texts);
+    // Its text shows that a model of the user is a live one.
+    let (rest, texts) = dictate_in_noise("word", "my-own-model", texts);
     // Until the first text a dictation gets more time, which is over by then.
     assert!((0.9..1.8).contains(&rest.as_secs_f32()), "{rest:?}");
     assert_eq!(texts, ["Crest"], "the text after the end is not lost");
@@ -226,7 +227,7 @@ fn inv11_the_last_word_starts_the_pause_if_its_sentence_does_not_end() {
 
 #[test]
 fn inv11_a_dictation_waits_for_its_first_text() {
-    let (rest, _) = dictate_in_noise("first", &[]);
+    let (rest, _) = dictate_in_noise("first", "", &[]);
     assert!((2.9..4.0).contains(&rest.as_secs_f32()), "{rest:?}");
 }
 

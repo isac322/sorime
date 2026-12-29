@@ -89,6 +89,13 @@ struct Pause {
 }
 
 impl Pause {
+    fn new(limit: Duration, session: &Session) -> Self {
+        let (provider, model) = (session.provider, &session.model);
+        // Nobody knows how a model of the user behaves, until it shows text while he speaks.
+        let shows_text = provider.knows(model) && provider.is_live(model) && !provider.is_local();
+        Self { limit, silent: (!shows_text).then(Arc::default) }
+    }
+
     fn is_over(&self, textless: Duration) -> bool {
         self.silent.as_ref().map_or(textless, |s| Duration::from_millis(s.load(Relaxed) as u64)) >= self.limit
     }
@@ -169,6 +176,9 @@ impl Dictation {
                                 self.failures = 0;
                                 if text != self.interim {
                                     last_text = last_frame;
+                                }
+                                if remote && let Some(pause) = &mut self.pause {
+                                    pause.silent = None;
                                 }
                                 if self.config.interim {
                                     self.send(Text::Interim, &text);
@@ -418,10 +428,7 @@ async fn dictate(input: Input, term: &mut Signal, int: &mut Signal) -> Result<()
     let (audio_tx, audio) = mpsc::unbounded_channel();
     let from_input = input != Input::Microphone;
     let pause = match input {
-        Input::Until(limit) => {
-            let shows_text = session.provider.is_live(&session.model) && !session.provider.is_local();
-            Some(Pause { limit, silent: (!shows_text).then(Arc::default) })
-        }
+        Input::Until(limit) => Some(Pause::new(limit, &session)),
         _ => None,
     };
     let source = if from_input {
@@ -597,6 +604,13 @@ mod tests {
         };
         assert!(over(None, 5000) && !over(None, 4900));
         assert!(over(Some(5000), 0) && !over(Some(4900), 60_000), "this service shows no text before a pause");
+
+        let hears = |provider: &str, model: &str| {
+            let config = format!("provider = \"{provider}\"\n[providers.{provider}]\nmodel = \"{model}\"");
+            Pause::new(Duration::ZERO, &toml::from_str::<Config>(&config).unwrap().session().unwrap()).silent.is_some()
+        };
+        assert!(!hears("gemini", "") && !hears("openai", "gpt-live-transcribe"));
+        assert!(hears("openai", "gpt-transcribe") && hears("openai", "my-own-model") && hears("local", ""));
     }
 
     #[test]

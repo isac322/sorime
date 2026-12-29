@@ -65,6 +65,8 @@ pub struct Provider {
     settings: &'static [Setting],
     /// Number of dictionary words that are sent.
     words: usize,
+    /// Models that send text only after a pause.
+    after_pause: &'static [&'static str],
     /// Models that ignore the dictionary.
     wordless: &'static [&'static str],
 }
@@ -95,7 +97,7 @@ impl Provider {
 
     /// Text appears while the user speaks, not only after a pause.
     pub fn is_live(&self, model: &str) -> bool {
-        model != "gpt-transcribe"
+        !self.after_pause.contains(&model)
     }
 
     pub fn prefers_one_language(&self, model: &str) -> bool {
@@ -145,6 +147,7 @@ pub static PROVIDERS: &[Provider] = &[
         models: &["gemini-3.5-transcribe-live", "gemini-transcribe-live-1"],
         languages: Languages::Many,
         words: 1000,
+        after_pause: &[],
         wordless: &[],
         settings: &[
             Setting::new("silence_ms", SILENCE, "", number(100.0, 5000.0, 100.0, 0)),
@@ -179,6 +182,7 @@ pub static PROVIDERS: &[Provider] = &[
         models: &["gpt-live-transcribe", "gpt-transcribe", "gpt-realtime-whisper"],
         languages: Languages::Many,
         words: 100,
+        after_pause: &["gpt-transcribe"],
         wordless: &["gpt-realtime-whisper"],
         settings: &[
             Setting::new(
@@ -213,6 +217,7 @@ pub static PROVIDERS: &[Provider] = &[
         models: &["grok-voice-transcribe-2.0"],
         languages: Languages::One,
         words: 100,
+        after_pause: &[],
         wordless: &[],
         settings: &[
             Setting::new("silence_ms", SILENCE, "", number(0.0, 5000.0, 100.0, 0)),
@@ -241,6 +246,7 @@ pub static PROVIDERS: &[Provider] = &[
         models: &["nova-3", FLUX, FLUX_1],
         languages: Languages::Many,
         words: 100,
+        after_pause: &[],
         wordless: &[],
         settings: &[
             Setting::new("silence_ms", SILENCE, "", number(10.0, 5000.0, 50.0, 0)).only(&["nova-3"]),
@@ -268,6 +274,7 @@ pub static PROVIDERS: &[Provider] = &[
         models: &["scribe_v3_live", "scribe_v2_realtime"],
         languages: Languages::Many,
         words: 100,
+        after_pause: &[],
         wordless: &[],
         settings: &[
             Setting::new(
@@ -303,6 +310,7 @@ pub static PROVIDERS: &[Provider] = &[
         models: &["stt-rt-v6", "stt-rt-v5"],
         languages: Languages::Many,
         words: 500,
+        after_pause: &[],
         wordless: &[],
         settings: &[
             Setting::new(
@@ -335,6 +343,7 @@ pub static PROVIDERS: &[Provider] = &[
         models: &["voxtral-mini-transcribe-realtime-3-1", "voxtral-mini-transcribe-realtime-3"],
         languages: Languages::Many,
         words: 100,
+        after_pause: &[],
         wordless: &[],
         settings: &[
             Setting::new(
@@ -361,6 +370,7 @@ pub static PROVIDERS: &[Provider] = &[
         models: &[COHERE, WHISPER, QWEN, COHERE_NANO],
         languages: Languages::One,
         words: 100,
+        after_pause: &[],
         wordless: &[COHERE, COHERE_NANO],
         settings: &[
             Setting::new("silence_ms", SILENCE, "", number(200.0, 5000.0, 100.0, 0)),
@@ -426,7 +436,7 @@ mod tests {
     #[test]
     fn inv07_restrictions_name_known_models() {
         for p in PROVIDERS {
-            let restricted = p.settings.iter().flat_map(|s| s.models).chain(p.wordless);
+            let restricted = p.settings.iter().flat_map(|s| s.models).chain(p.wordless).chain(p.after_pause);
             assert!(restricted.into_iter().all(|m| p.models.contains(m)), "{}", p.id);
         }
     }
