@@ -24,6 +24,8 @@ pub enum Event {
     Interim(String),
     /// Replaces the interim text and does not change any more.
     Final(String),
+    /// The server noticed speech (true), or has given all text for it, which can be none (false).
+    Speech(bool),
     /// A message that the server needs now.
     Send(Message),
     /// The server is going to close the connection.
@@ -218,6 +220,8 @@ mod tests {
         let content = json!({ "serverContent": { "interimInputTranscription": { "text": "안" } } });
         assert_eq!(p.receive(content), [interim("안")]);
         assert_eq!(p.receive(json!({ "serverContent": { "inputTranscription": { "text": "안녕" } } })), [done("안녕")]);
+        assert_eq!(p.receive(json!({ "voiceActivity": { "type": "ACTIVITY_START", "audioOffset": "0.5s" } })), [Event::Speech(true)]);
+        assert_eq!(p.receive(json!({ "voiceActivity": { "type": "ACTIVITY_END", "audioOffset": "2s" } })), [Event::Speech(false)]);
         assert_eq!(p.receive(json!({ "goAway": {} })), [Event::Leaving]);
     }
 

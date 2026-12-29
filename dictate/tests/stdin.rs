@@ -243,6 +243,63 @@ fn inv11_text_that_comes_late_is_waited_for() {
     assert_eq!(texts, ["Crest"]);
 }
 
+/// Dictates a second of speech to a service that never gives text for it. It sends the first
+/// messages at the beginning and the others after the end. Returns the error, empty after a success.
+fn dictate_without_text(name: &str, first: &'static [&str], last: &'static [&str], answers: bool) -> String {
+    let world = World::new(name);
+    let listener = TcpListener::bind("127.0.0.1:0").unwrap();
+    let config = format!(
+        "provider = \"gemini\"\nnotifications = false\nkeep_awake = false\n[providers.gemini]\nbase_url = \"http://{}\"\napi_key_command = \"echo key\"\n",
+        listener.local_addr().unwrap()
+    );
+    fs::write(world.dir.join("sorime.toml"), config).unwrap();
+    let (over, is_over) = mpsc::channel::<()>();
+    let service = thread::spawn(move || {
+        let mut socket = tungstenite::accept(listener.accept().unwrap().0).unwrap();
+        socket.read().unwrap();
+        socket.send(r#"{"setupComplete":{}}"#.into()).unwrap();
+        first.iter().for_each(|m| socket.send((*m).into()).unwrap());
+        while !socket.read().unwrap().to_text().unwrap().contains("audioStreamEnd") {}
+        last.iter().for_each(|m| socket.send((*m).into()).unwrap());
+        // Reading also answers pings.
+        while answers && socket.read().is_ok() {}
+        let _ = is_over.recv();
+    });
+    let mut dictation = world.start(&["--stdin"]);
+    write(&mut dictation, &voice());
+    drop(dictation.stdin.take());
+    let output = dictation.wait_with_output().unwrap();
+    drop(over);
+    service.join().unwrap();
+    assert_eq!(world.texts(), [""; 0]);
+    let error = String::from_utf8(output.stderr).unwrap();
+    assert_eq!(output.status.success(), error.is_empty(), "{error}");
+    error
+}
+
+const SPEECH_STARTS: &str = r#"{"voiceActivity":{"type":"ACTIVITY_START","audioOffset":"0.1s"}}"#;
+const SPEECH_ENDS: &str = r#"{"voiceActivity":{"type":"ACTIVITY_END","audioOffset":"1s"}}"#;
+
+#[test]
+fn inv11_speech_that_the_service_heard_is_not_lost_silently() {
+    let error = dictate_without_text("heard", &[SPEECH_STARTS], &[], true);
+    assert!(error.contains("The last words may be missing"), "{error}");
+}
+
+#[test]
+fn inv11_a_dead_connection_at_the_end_is_not_a_success() {
+    let error = dictate_without_text("dead", &[], &[], false);
+    assert!(error.contains("The last words may be missing"), "{error}");
+}
+
+#[test]
+fn inv11_noise_without_text_is_not_a_failure() {
+    assert_eq!(dictate_without_text("noise", &[], &[], true), "");
+    assert_eq!(dictate_without_text("hum", &[SPEECH_STARTS], &[SPEECH_ENDS], true), "");
+    // Gemini does not end what it noticed only after the end of the recording.
+    assert_eq!(dictate_without_text("click", &[], &[SPEECH_STARTS], true), "");
+}
+
 #[test]
 fn inv11_a_dictation_waits_for_its_first_text() {
     let (rest, _) = dictate_in_noise("first", "", &[]);

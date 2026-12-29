@@ -43,7 +43,7 @@ No test can judge these. Look at them yourself:
 
 These may change without asking as long as the invariants in brackets hold. Change both sides and the tests together.
 
-- **Recognizer events** (`protocol::Event`): `Interim` is the whole text since the last `Final`. `Final` replaces it, once, in the order of speech. A failed utterance is `Lost` or `Refused`, never an empty `Final`. [1, 11]
+- **Recognizer events** (`protocol::Event`): `Interim` is the whole text since the last `Final`. `Final` replaces it, once, in the order of speech. A failed utterance is `Lost` or `Refused`, never an empty `Final`. `Speech(true)` without a `Final` or `Speech(false)` after it means that text is missing. [1, 11]
 - **Socket** (top of `proxy/src/main.rs`): one line is one message. After an update an old proxy keeps running until the next login, so new programs have to work with an old proxy. [11, 12]
 - **Keys before dictation** in the event loop of the proxy, and the displayed text is committed before a key passes. [9, 11]
 - **End of the proxy**: KWin restarts an input method only if a signal ended it, and gives up after several quick crashes. Hence `die`, and a normal exit where a restart is useless. [9]

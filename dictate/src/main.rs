@@ -137,10 +137,14 @@ impl Dictation {
         for data in &self.unconfirmed {
             connection.audio(data).await?;
         }
-        if self.stopping {
-            connection.finish().await?;
-        }
         let (reports_end, remote) = (connection.reports_end(), connection.is_remote());
+        if self.stopping {
+            finish(&mut connection).await?;
+        }
+        // The service noticed speech, and its text is still to come.
+        let mut speech = false;
+        // Something arrived after the end of the recording, at least the answer to the ping.
+        let mut answered = false;
         let mut leaving = false;
         let mut done = false;
         let mut patience = if reports_end { stop_limit(&self.session) } else { Duration::from_secs(3) };
@@ -162,8 +166,8 @@ impl Dictation {
                         self.stopping = true;
                         mark_stopping();
                         last_progress = Instant::now();
-                        if reports_end || started.elapsed() < FIRST_TEXT || self.is_text_due() {
-                            connection.finish().await?;
+                        if reports_end || started.elapsed() < FIRST_TEXT || speech || self.is_text_due() {
+                            finish(&mut connection).await?;
                         } else {
                             done = true;
                         }
@@ -171,6 +175,7 @@ impl Dictation {
                 },
                 events = connection.next() => {
                     last_frame = Instant::now();
+                    answered |= self.stopping;
                     for event in events? {
                         last_progress = last_frame;
                         match event {
@@ -187,8 +192,12 @@ impl Dictation {
                                 }
                                 self.interim = text;
                             }
+                            // For a noise at the very end Gemini reports no end. Speech there gets its text.
+                            Event::Speech(true) if self.stopping => {}
+                            Event::Speech(started) => speech = started,
                             Event::Final(text) => {
                                 self.interim.clear();
+                                speech = false;
                                 self.failures = 0;
                                 last_text = last_frame;
                                 self.send(Text::Final, &text);
@@ -208,8 +217,10 @@ impl Dictation {
                         }
                     }
                 }
-                () = sleep_until(last_progress + patience), if self.stopping => {
-                    done = !reports_end;
+                () = sleep_until(last_progress + if speech { STOP_LIMIT } else { patience }), if self.stopping => {
+                    // Without a sign of the service, `speech` is not known. Noise counts as speech for
+                    // the detector, so it decides only if the connection seems to be dead.
+                    done = !reports_end && !speech && (answered || !self.is_text_due());
                     break;
                 }
                 () = sleep_until(next_ping), if remote => {
@@ -253,6 +264,15 @@ impl Dictation {
             }
         }
     }
+}
+
+/// There is no more audio. The ping shows whether a service without text is still there.
+async fn finish(connection: &mut Connection) -> Result<(), Error> {
+    connection.finish().await?;
+    if !connection.reports_end() {
+        connection.answer(Message::Ping(Default::default())).await?;
+    }
+    Ok(())
 }
 
 /// Tells `sorime-wake` that the microphone is off already. The last text may take a moment.
