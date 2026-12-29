@@ -253,18 +253,27 @@ FormCard.FormCardPage {
         FormCard.FormComboBoxDelegate {
             id: languageBox
 
-            readonly property var codes: Backend.offeredLanguages.filter(code => !Backend.languages.includes(code)).sort((a, b) => page.languageName(a).localeCompare(page.languageName(b)))
+            readonly property var offered: Backend.offeredLanguages.filter(code => !Backend.languages.includes(code)).map(code => ({ code: code, name: page.languageName(code) })).sort((a, b) => a.name.localeCompare(b.name))
             property bool custom: false
 
             text: Backend.tr("Add a language")
-            model: codes.map(code => page.languageName(code)).concat(Backend.tr("Other"))
+            // The box measures all texts of its model at once. The names would load a font for each
+            // script before the page appears, so they are only in the entries, which are made when seen.
+            model: offered.map(l => l.code).concat("")
+            comboBoxDelegate: Controls.MenuItem {
+                required property int index
+
+                width: ListView.view?.width ?? implicitWidth
+                text: languageBox.offered[index]?.name ?? Backend.tr("Other")
+                highlighted: languageBox.highlightedIndex === index
+            }
             currentIndex: -1
             displayText: custom ? Backend.tr("Other") : ""
             onModelChanged: Qt.callLater(() => currentIndex = -1)
             onActivated: index => {
-                custom = index === codes.length;
+                custom = index === offered.length;
                 if (!custom) {
-                    Backend.setLanguage(codes[index], true);
+                    Backend.setLanguage(offered[index].code, true);
                 }
                 currentIndex = -1;
             }
