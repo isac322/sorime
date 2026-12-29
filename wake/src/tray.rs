@@ -1,15 +1,21 @@
 //! The icon that shows on the desktop whether Sorime listens.
-use crate::{
-    Command, State,
-    picture::{Kind, pictures},
-};
-use ksni::{Handle, Icon, MenuItem, Status, ToolTip, TrayMethods, menu::StandardItem};
+use crate::{Command, State};
+use ksni::{Handle, MenuItem, Status, ToolTip, TrayMethods, menu::StandardItem};
 use sorime::i18n::tr;
-use std::sync::{
-    Arc,
-    atomic::{AtomicBool, Ordering::Relaxed},
+use std::{
+    env,
+    sync::{
+        Arc,
+        atomic::{AtomicBool, Ordering::Relaxed},
+    },
 };
 use tokio::sync::mpsc;
+
+#[derive(Clone, Copy)]
+pub enum Kind {
+    Microphone,
+    Keyboard,
+}
 
 pub struct Tray {
     pub state: State,
@@ -58,22 +64,25 @@ impl ksni::Tray for Tray {
         }
     }
 
-    fn icon_name(&self) -> String {
-        match self.state {
-            // `icon_pixmap`
-            State::Dictating | State::DictatingByKey | State::Finishing => "",
-            State::Listening => "audio-input-microphone",
-            State::Off | State::Paused | State::Error | State::NoMicrophone => "microphone-sensitivity-muted",
-        }
-        .into()
+    /// The icons are our own, in one style: those of some themes are hard to see on some panels. They are files,
+    /// because the desktop gives only those the color of the panel.
+    fn icon_theme_path(&self) -> String {
+        let dir = env::current_exe().ok().and_then(|exe| Some(exe.parent()?.parent()?.join("share/icons")));
+        dir.map(|d| d.display().to_string()).unwrap_or_default()
     }
 
-    fn icon_pixmap(&self) -> Vec<Icon> {
+    fn icon_name(&self) -> String {
         match self.state {
-            State::Dictating | State::DictatingByKey => pictures(self.kind, self.lit),
-            State::Finishing => pictures(self.kind, false),
-            _ => Vec::new(),
+            State::Listening => "sorime-microphone",
+            State::Off | State::Paused | State::Error | State::NoMicrophone => "sorime-microphone-off",
+            State::Dictating | State::DictatingByKey | State::Finishing => match (self.kind, self.lit && self.is_dictating()) {
+                (Kind::Microphone, true) => "sorime-microphone-dot",
+                (Kind::Microphone, false) => "sorime-microphone",
+                (Kind::Keyboard, true) => "sorime-keyboard-dot",
+                (Kind::Keyboard, false) => "sorime-keyboard",
+            },
         }
+        .into()
     }
 
     fn attention_icon_name(&self) -> String {

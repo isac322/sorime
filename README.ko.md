@@ -126,7 +126,7 @@ sudo tar -xzf sorime-*.tar.gz -C /usr/local --strip-components=1
 전에 다른 방법으로 설치했다면 먼저 그것을 지우세요. 이 프로그램을 지울 때는 시스템 설정 → 가상 키보드에서 원래 입력기를 고른 뒤 실행합니다.
 
 ```sh
-sudo rm -r /usr/local/bin/sorime{,-local,-proxy,-settings,-train,-wake} /usr/local/lib/sorime /usr/local/share/applications/sorime{,-proxy,-settings}.desktop /usr/local/share/locale/*/LC_MESSAGES/sorime.mo /usr/local/share/licenses/sorime
+sudo rm -r /usr/local/bin/sorime{,-local,-proxy,-settings,-train,-wake} /usr/local/lib/sorime /usr/local/share/applications/sorime{,-proxy,-settings}.desktop /usr/local/share/icons/hicolor/scalable/status/sorime-*.svg /usr/local/share/locale/*/LC_MESSAGES/sorime.mo /usr/local/share/licenses/sorime
 ```
 
 ### 소스로 설치

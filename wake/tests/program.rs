@@ -78,29 +78,6 @@ fn sound_with_word() -> (Vec<i16>, usize) {
     (all, 31 * CHUNK)
 }
 
-#[derive(Clone, Debug, PartialEq)]
-enum Picture {
-    Theme(String),
-    /// ARGB
-    Drawn(Vec<u8>),
-}
-
-impl Picture {
-    fn pixels(&self) -> &[[u8; 4]] {
-        let Self::Drawn(data) = self else { panic!("{self:?} is not drawn") };
-        data.as_chunks().0
-    }
-
-    fn has_dot(&self) -> bool {
-        self.pixels().iter().filter(|[_, r, g, b]| *r > 200 && *g < 60 && *b < 80).count() > 40
-    }
-
-    /// The part that the dot never covers.
-    fn upper_half(&self) -> &[[u8; 4]] {
-        &self.pixels()[..self.pixels().len() * 9 / 22]
-    }
-}
-
 struct Desktop;
 
 #[interface(name = "org.kde.StatusNotifierWatcher")]
@@ -211,12 +188,12 @@ impl World {
         T::try_from(value.body().deserialize::<zbus::OwnedVariant>().unwrap()).unwrap()
     }
 
-    /// The name of the picture in the theme, or the drawn picture.
-    async fn icon(&self) -> Picture {
+    /// The name of the icon, which is one of those that are installed.
+    async fn icon(&self) -> String {
         let name: String = self.property("IconName").await;
-        let drawn: Vec<(i32, i32, Vec<u8>)> = self.property("IconPixmap").await;
-        assert!(name.is_empty() != drawn.is_empty(), "one of the two");
-        drawn.into_iter().next().map_or(Picture::Theme(name), |(_, _, data)| Picture::Drawn(data))
+        let file = Path::new(env!("CARGO_MANIFEST_DIR")).join("../data/icons").join(format!("{name}.svg"));
+        assert!(file.exists(), "there is no {name}");
+        name
     }
 
     async fn click(&self) {
@@ -233,8 +210,8 @@ impl World {
         other
     }
 
-    /// The pictures of the icon while a second and a half of silence is heard, each time it changes.
-    async fn icons(&self) -> Vec<Picture> {
+    /// The icons while a second and a half of silence is heard, each time it changes.
+    async fn icons(&self) -> Vec<String> {
         let mut icons = Vec::new();
         for _ in 0..75 {
             self.say(&[0; CHUNK]);
@@ -392,36 +369,34 @@ async fn inv13_the_icon_tells_what_started_a_dictation() {
         world.proxy().await.call_method("Reload", &()).await.unwrap();
     };
     change(&config).await;
-    assert_eq!(world.icons().await, [Picture::Theme("audio-input-microphone".into())], "it does not blink while it only listens");
+    assert_eq!(world.property::<String>("IconThemePath").await, world.dir.join("share/icons").to_str().unwrap());
+    assert_eq!(world.icons().await, ["sorime-microphone"], "it does not blink while it only listens");
 
     // Only the dot blinks, and what started the dictation stays.
-    let blinks = |icons: &[Picture]| {
-        assert!(icons.len() > 1 && icons.windows(2).all(|i| i[0].has_dot() != i[1].has_dot() && i[0].upper_half() == i[1].upper_half()));
+    let blinks = |mut icons: Vec<String>, both: [&str; 2]| {
+        icons.sort();
+        icons.dedup();
+        assert_eq!(icons, both);
     };
     let mut other = world.other().await;
-    let by_key = world.icons().await;
-    blinks(&by_key);
+    blinks(world.icons().await, ["sorime-keyboard", "sorime-keyboard-dot"]);
     change(&format!("blink = false\n{config}")).await;
     sleep(Duration::from_millis(200)).await;
-    let steady = world.icons().await;
-    assert!(steady.len() == 1 && steady[0].has_dot(), "the user does not want it to blink");
+    assert_eq!(world.icons().await, ["sorime-keyboard-dot"], "the user does not want it to blink");
     // Its microphone is off, and its last text is on its way.
     let mut input = other.stdin.take().unwrap();
     input.write_all(b"\n").unwrap();
     until("the other dictation has stopped", || fs::read_to_string(world.dir.join("sorime.pid")).unwrap().contains("stopping")).await;
     world.say(&[0; CHUNK]);
     world.wait_for("finishing").await;
-    let finishing = world.icon().await;
-    assert!(!finishing.has_dot() && finishing.upper_half() == steady[0].upper_half());
+    assert_eq!(world.icon().await, "sorime-keyboard");
     drop(input);
     other.wait().unwrap();
 
     change(&config).await;
     world.say(&sound_with_word().0);
     world.wait_for("dictating").await;
-    let by_word = world.icons().await;
-    blinks(&by_word);
-    assert_ne!(by_word[0].upper_half(), by_key[0].upper_half());
+    blinks(world.icons().await, ["sorime-microphone", "sorime-microphone-dot"]);
 }
 
 #[tokio::test]

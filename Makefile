@@ -3,6 +3,7 @@ BINDIR = $(PREFIX)/bin
 LIBDIR = $(PREFIX)/lib/sorime
 APPDIR = $(PREFIX)/share/applications
 LOCALEDIR = $(PREFIX)/share/locale
+ICONDIR = $(PREFIX)/share/icons/hicolor/scalable/status
 
 # Local models compute with: vulkan, cuda, rocm, cpu. none: without local models.
 LOCAL ?= vulkan
@@ -29,10 +30,12 @@ install:
 	for l in $(LANGUAGES); do \
 		install -d "$(DESTDIR)$(LOCALEDIR)/$$l/LC_MESSAGES" && \
 		msgfmt --check-format -o "$(DESTDIR)$(LOCALEDIR)/$$l/LC_MESSAGES/sorime.mo" po/$$l.po || exit 1; done
+	install -d "$(DESTDIR)$(ICONDIR)" && install -m644 data/icons/*.svg "$(DESTDIR)$(ICONDIR)"
 
 uninstall:
 	for b in $(APPS) sorime-local sorime-wake sorime-train; do rm -f "$(DESTDIR)$(BINDIR)/$$b" "$(DESTDIR)$(APPDIR)/$$b.desktop"; done
 	rm -rf "$(DESTDIR)$(LIBDIR)"
+	rm -f "$(DESTDIR)$(ICONDIR)"/sorime-*.svg
 	for l in $(LANGUAGES); do rm -f "$(DESTDIR)$(LOCALEDIR)/$$l/LC_MESSAGES/sorime.mo"; done
 
 # The archive of a release, which is unpacked into /usr/local. It has no directories, because unpacking

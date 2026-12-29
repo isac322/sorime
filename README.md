@@ -126,7 +126,7 @@ sudo tar -xzf sorime-*.tar.gz -C /usr/local --strip-components=1
 If you installed Sorime in another way before, remove that first. To remove these programs, choose your input method again in System Settings → Virtual Keyboard, and then:
 
 ```sh
-sudo rm -r /usr/local/bin/sorime{,-local,-proxy,-settings,-train,-wake} /usr/local/lib/sorime /usr/local/share/applications/sorime{,-proxy,-settings}.desktop /usr/local/share/locale/*/LC_MESSAGES/sorime.mo /usr/local/share/licenses/sorime
+sudo rm -r /usr/local/bin/sorime{,-local,-proxy,-settings,-train,-wake} /usr/local/lib/sorime /usr/local/share/applications/sorime{,-proxy,-settings}.desktop /usr/local/share/icons/hicolor/scalable/status/sorime-*.svg /usr/local/share/locale/*/LC_MESSAGES/sorime.mo /usr/local/share/licenses/sorime
 ```
 
 ### From the sources

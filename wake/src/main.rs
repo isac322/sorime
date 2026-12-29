@@ -5,13 +5,11 @@
 mod bus;
 mod dictation;
 mod microphone;
-mod picture;
 mod tray;
 
 use bus::Bus;
 use dictation::{Dictation, Phase};
 use microphone::Microphone;
-use picture::Kind;
 use sorime::{
     config::{self, Config, Mode},
     i18n::{self, tr, trf},
@@ -33,7 +31,7 @@ use tokio::{
     sync::mpsc,
     time::{Instant, sleep_until},
 };
-use tray::Tray;
+use tray::{Kind, Tray};
 
 /// A microphone that sends nothing for this long is gone. A busy computer can be late.
 const NO_SOUND: Duration = Duration::from_secs(5);
