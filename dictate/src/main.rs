@@ -53,8 +53,6 @@ const LOCAL_STOP_LIMIT: Duration = Duration::from_secs(60);
 const PING_EVERY: Duration = Duration::from_secs(10);
 /// The first text follows the speech within this time.
 const FIRST_TEXT: Duration = Duration::from_secs(3);
-/// While somebody speaks, new text comes more often than this.
-const NEXT_TEXT: Duration = Duration::from_secs(2);
 /// Without any frame, not even a pong, the connection is dead.
 const DEAD_AFTER: Duration = Duration::from_secs(25);
 
@@ -82,20 +80,18 @@ struct Dictation {
     pause: Option<Pause>,
 }
 
-/// The silence after which a dictation ends that the wake word started.
+/// Ends a dictation that the wake word started.
 struct Pause {
     limit: Duration,
-    /// Milliseconds since the last speech in the sound.
-    silent: Arc<AtomicUsize>,
-    /// It has ended the dictation.
-    is_over: bool,
+    /// Milliseconds since the last speech in the sound, for a model that shows no text while somebody speaks,
+    /// or shows it late. Otherwise the last text or the end of its sentence counts, whatever is heard.
+    silent: Option<Arc<AtomicUsize>>,
 }
 
-/// Whether the user has stopped speaking. `silent` is the time without speech in the sound, and `textless` that
-/// without new text. Text tells that quiet speech goes on, and its absence that a noise is no speech. `live` is
-/// a service that shows text while somebody speaks.
-fn is_over(limit: Duration, silent: Duration, textless: Duration, live: bool) -> bool {
-    silent >= limit && textless >= limit.min(NEXT_TEXT) || live && textless >= limit + FIRST_TEXT
+impl Pause {
+    fn is_over(&self, textless: Duration) -> bool {
+        self.silent.as_ref().map_or(textless, |s| Duration::from_millis(s.load(Relaxed) as u64)) >= self.limit
+    }
 }
 
 impl Dictation {
@@ -143,7 +139,8 @@ impl Dictation {
         // Of text or the end of the recording.
         let mut last_progress = Instant::now();
         let mut last_frame = Instant::now();
-        let mut last_text = Instant::now();
+        // Of new text or the end of a sentence. A short pause must not end the dictation before its first text.
+        let mut last_text = Instant::now() + self.pause.as_ref().map_or(Duration::ZERO, |p| FIRST_TEXT.saturating_sub(p.limit));
         let mut next_ping = Instant::now() + PING_EVERY;
         while !done {
             tokio::select! {
@@ -156,10 +153,7 @@ impl Dictation {
                         self.stopping = true;
                         mark_stopping();
                         last_progress = Instant::now();
-                        // After a pause without text a noise is all that can be left.
-                        let paused = self.interim.is_empty() && self.pause.as_ref().is_some_and(|p| p.is_over);
-                        let waited = started.elapsed() >= FIRST_TEXT && (paused && last_text.elapsed() >= FIRST_TEXT || !self.is_text_due());
-                        if reports_end || !waited {
+                        if reports_end || started.elapsed() < FIRST_TEXT || self.is_text_due() {
                             connection.finish().await?;
                         } else {
                             done = true;
@@ -216,14 +210,9 @@ impl Dictation {
             if self.interim.is_empty() {
                 self.forget_audio(self.unheard() * CHUNKS);
             }
-            let live = remote && self.is_live();
-            if let Some(pause) = &mut self.pause {
-                let silent = Duration::from_millis(pause.silent.load(Relaxed) as u64);
-                if !self.stopping && is_over(pause.limit, silent, last_text.elapsed(), live) {
-                    pause.is_over = true;
-                    // What was recorded until now is still sent.
-                    self.audio.close();
-                }
+            if self.pause.as_ref().is_some_and(|p| p.is_over(last_text.elapsed())) {
+                // What was recorded until now is still sent.
+                self.audio.close();
             }
             leaving |= started.elapsed() > connection.lifetime();
             if leaving && self.interim.is_empty() && !self.stopping {
@@ -429,11 +418,14 @@ async fn dictate(input: Input, term: &mut Signal, int: &mut Signal) -> Result<()
     let (audio_tx, audio) = mpsc::unbounded_channel();
     let from_input = input != Input::Microphone;
     let pause = match input {
-        Input::Until(limit) => Some(Pause { limit, silent: Arc::default(), is_over: false }),
+        Input::Until(limit) => {
+            let shows_text = session.provider.is_live(&session.model) && !session.provider.is_local();
+            Some(Pause { limit, silent: (!shows_text).then(Arc::default) })
+        }
         _ => None,
     };
     let source = if from_input {
-        let (sound, stop) = standard_input(rate, pause.as_ref().map(|p| p.silent.clone())).map_err(|e| e.to_string())?;
+        let (sound, stop) = standard_input(rate, pause.as_ref().and_then(|p| p.silent.clone())).map_err(|e| e.to_string())?;
         tokio::spawn(record(sound, rate, audio_tx));
         Source::Input(stop)
     } else {
@@ -598,17 +590,13 @@ mod tests {
     use super::*;
 
     #[test]
-    fn inv11_a_pause_ends_a_dictation_and_quiet_speech_does_not() {
-        let over = |silent: f32, textless: f32, live: bool| {
-            let [limit, silent, textless] = [5.0, silent, textless].map(Duration::from_secs_f32);
-            is_over(limit, silent, textless, live)
+    fn inv11_a_pause_ends_a_dictation() {
+        let over = |silent: Option<usize>, textless: u64| {
+            let pause = Pause { limit: Duration::from_secs(5), silent: silent.map(|ms| Arc::new(ms.into())) };
+            pause.is_over(Duration::from_millis(textless))
         };
-        assert!(over(5.0, 4.0, true) && over(5.0, 4.0, false));
-        assert!(!over(4.9, 4.0, true), "too short");
-        assert!(!over(9.0, 1.0, true), "speech too quiet to be found, but there is text");
-        assert!(over(0.0, 8.0, true), "a noise that sounds like speech");
-        assert!(!over(0.0, 7.0, true), "the first text may be on its way");
-        assert!(!over(0.0, 60.0, false), "this service shows no text before a pause");
+        assert!(over(None, 5000) && !over(None, 4900));
+        assert!(over(Some(5000), 0) && !over(Some(4900), 60_000), "this service shows no text before a pause");
     }
 
     #[test]

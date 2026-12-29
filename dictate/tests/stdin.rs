@@ -2,6 +2,7 @@
 use std::{
     fs,
     io::{BufRead, BufReader, Write},
+    net::TcpListener,
     os::unix::{fs::PermissionsExt, net::UnixListener},
     path::PathBuf,
     process::{Child, Command, Stdio},
@@ -9,6 +10,7 @@ use std::{
     thread,
     time::{Duration, Instant},
 };
+use tokio_tungstenite::tungstenite;
 
 const MODEL: &str = "#!/bin/sh\nread job\necho R\ncat > \"$WORLD/heard\"\necho Chello\necho D\n";
 const RECORDER: &str = "#!/bin/sh\nhead -c 32000 /dev/zero\n";
@@ -125,6 +127,107 @@ fn inv11_silence_ends_a_dictation_of_the_wake_word() {
     writer.join().unwrap();
     assert!(world.heard().len() >= 16_000, "{} bytes", world.heard().len());
     assert_eq!(world.texts(), ["Chello"]);
+}
+
+/// A service that says each of `texts` after half a second of sound. Then it tells how long it still gets sound.
+fn service(texts: &'static [&str]) -> (String, thread::JoinHandle<Duration>) {
+    let listener = TcpListener::bind("127.0.0.1:0").unwrap();
+    let address = format!("http://{}", listener.local_addr().unwrap());
+    let service = thread::spawn(move || {
+        let mut socket = tungstenite::accept(listener.accept().unwrap().0).unwrap();
+        socket.read().unwrap();
+        socket.send(r#"{"setupComplete":{}}"#.into()).unwrap();
+        let (mut texts, mut last_text) = (texts.iter(), Instant::now());
+        for piece in 1.. {
+            let message = socket.read().unwrap();
+            if !message.to_text().unwrap().contains(r#""audio""#) {
+                break;
+            }
+            if piece % 5 == 0
+                && let Some(text) = texts.next()
+            {
+                socket.send(format!(r#"{{"serverContent":{text}}}"#).into()).unwrap();
+                last_text = Instant::now();
+            }
+        }
+        assert!(texts.next().is_none(), "it ended while there was new text");
+        let rest = last_text.elapsed();
+        // The end of a sentence that was not over.
+        let _ = socket.send(r#"{"serverContent":{"inputTranscription":{"text":"rest"}}}"#.into());
+        while socket.read().is_ok() {}
+        rest
+    });
+    (address, service)
+}
+
+/// A second of a vowel, which counts as speech.
+fn voice() -> Vec<u8> {
+    let sample = |i: i32| {
+        let time = i as f32 / 16_000.0;
+        let near = |frequency: f32, formant: f32| (-((frequency - formant) / 150.0).powi(2)).exp();
+        let tone = |n: i32| {
+            let frequency = 125.0 * n as f32;
+            let loudness = near(frequency, 700.0) + 0.6 * near(frequency, 1200.0) + 0.3 * near(frequency, 2600.0);
+            loudness * (std::f32::consts::TAU * frequency * time).sin()
+        };
+        // Four syllables.
+        let syllable = (std::f32::consts::TAU * 2.0 * time).sin().abs();
+        ((1..30).map(tone).sum::<f32>() * syllable * 4000.0) as i16
+    };
+    (0..16_000).flat_map(|i| sample(i).to_le_bytes()).collect()
+}
+
+/// The pause is a second, and somebody else goes on speaking.
+fn dictate_in_noise(name: &str, texts: &'static [&str]) -> (Duration, Vec<String>) {
+    let world = World::new(name);
+    let (address, service) = service(texts);
+    let config = format!(
+        "provider = \"gemini\"\nnotifications = false\nkeep_awake = false\ninterim = false\n[providers.gemini]\nbase_url = \"{address}\"\napi_key_command = \"echo key\"\n"
+    );
+    fs::write(world.dir.join("sorime.toml"), config).unwrap();
+    let mut dictation = world.start(&["--stdin", "--silence", "1000"]);
+    let mut input = dictation.stdin.take().unwrap();
+    let writer = thread::spawn(move || {
+        for piece in voice().chunks(3200).cycle() {
+            if input.write_all(piece).is_err() {
+                break;
+            }
+            thread::sleep(Duration::from_millis(100));
+        }
+    });
+    succeeds(dictation);
+    writer.join().unwrap();
+    (service.join().unwrap(), world.texts())
+}
+
+#[test]
+fn inv11_the_end_of_a_sentence_starts_the_pause() {
+    // Together longer than the pause.
+    let texts = &[
+        r#"{"interimInputTranscription":{"text":"a"}}"#,
+        r#"{"interimInputTranscription":{"text":"a b"}}"#,
+        r#"{"interimInputTranscription":{"text":"a b c"}}"#,
+        r#"{"interimInputTranscription":{"text":"a b c d"}}"#,
+        r#"{"inputTranscription":{"text":"a b c d."}}"#,
+    ];
+    let (rest, texts) = dictate_in_noise("sentence", texts);
+    assert!((0.9..1.8).contains(&rest.as_secs_f32()), "{rest:?}");
+    assert_eq!(texts[0], "Ca b c d.");
+}
+
+#[test]
+fn inv11_the_last_word_starts_the_pause_if_its_sentence_does_not_end() {
+    let texts = &[r#"{"interimInputTranscription":{"text":"a"}}"#, r#"{"interimInputTranscription":{"text":"a b"}}"#];
+    let (rest, texts) = dictate_in_noise("word", texts);
+    // Until the first text a dictation gets more time, which is over by then.
+    assert!((0.9..1.8).contains(&rest.as_secs_f32()), "{rest:?}");
+    assert_eq!(texts, ["Crest"], "the text after the end is not lost");
+}
+
+#[test]
+fn inv11_a_dictation_waits_for_its_first_text() {
+    let (rest, _) = dictate_in_noise("first", &[]);
+    assert!((2.9..4.0).contains(&rest.as_secs_f32()), "{rest:?}");
 }
 
 #[test]
