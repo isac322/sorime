@@ -67,7 +67,8 @@ FormCard.FormCardPage {
         Orb {
             Layout.alignment: Qt.AlignHCenter
             live: page.listening || page.dictating
-            level: Voice.level
+            // A page below another one stays "visible".
+            level: page.isCurrentPage ? Voice.level : 0
             tint: page.dictating ? Kirigami.Theme.positiveTextColor : Kirigami.Theme.highlightColor
             icon: page.wake ? "audio-input-microphone-symbolic" : "input-keyboard-symbolic"
         }

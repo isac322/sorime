@@ -10,6 +10,12 @@ Item {
     property string icon: "audio-input-microphone-symbolic"
     property color tint: Kirigami.Theme.highlightColor
 
+    // Every change draws the whole window again. So the rings follow the voice in steps, without
+    // animations between them, and stay still for changes as small as those of a quiet room.
+    readonly property real target: live && visible ? level : 0
+    property real shown: 0
+    onTargetChanged: if (target === 0 || Math.abs(target - shown) >= 0.05) shown = target
+
     // The rings may reach beyond it.
     implicitWidth: Kirigami.Units.gridUnit * 6
     implicitHeight: implicitWidth
@@ -21,12 +27,11 @@ Item {
             required property int index
 
             anchors.centerIn: parent
-            width: core.width * (1 + (index + 1) * (0.14 + 0.24 * (root.live ? root.level : 0)))
+            width: core.width * (1 + (index + 1) * (0.14 + 0.24 * root.shown))
             height: width
             radius: width / 2
             color: root.tint
             opacity: root.live ? 0.20 - index * 0.055 : 0
-            Behavior on width { NumberAnimation { duration: 120 + 60 * index; easing.type: Easing.OutCubic } }
             Behavior on opacity { NumberAnimation { duration: Kirigami.Units.longDuration } }
         }
     }

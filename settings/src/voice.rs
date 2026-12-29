@@ -512,7 +512,8 @@ impl qobject::Voice {
                     Stage::Measure => "measure",
                 };
                 self.as_mut().set_stage(QString::from(name));
-                self.as_mut().set_progress(done as f64 / total.max(1) as f64);
+                // Whole percents: each change draws the window again.
+                self.as_mut().set_progress((done * 100 / total.max(1)) as f64 / 100.0);
                 self.set_minutes_left(seconds_left.map_or(-1, |s| s.div_ceil(60) as i32));
             }
             Progress::Finished => {
