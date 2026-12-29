@@ -163,20 +163,29 @@ mod tests {
         net::UnixListener,
     };
 
+    /// The file of a socket, which stays when its listener is gone.
+    struct SocketFile(PathBuf);
+
+    impl Drop for SocketFile {
+        fn drop(&mut self) {
+            let _ = std::fs::remove_file(&self.0);
+        }
+    }
+
     struct Proxy {
         listener: UnixListener,
-        path: PathBuf,
+        file: SocketFile,
         texts: mpsc::UnboundedSender<Text>,
         delivery: tokio::task::JoinHandle<(String, Result<(), String>)>,
     }
 
     async fn proxy(name: &str) -> Proxy {
         let path = std::env::temp_dir().join(format!("sorime-{name}-{}", std::process::id()));
-        let _ = std::fs::remove_file(&path);
         let listener = UnixListener::bind(&path).unwrap();
+        let file = SocketFile(path.clone());
         let (texts, receiver) = mpsc::unbounded_channel();
         let stream = connect(&path).await.unwrap();
-        Proxy { listener, delivery: tokio::spawn(Delivery::new(path.clone(), stream).run(receiver)), path, texts }
+        Proxy { listener, file, delivery: tokio::spawn(Delivery::new(path, stream).run(receiver)), texts }
     }
 
     impl Proxy {
@@ -276,8 +285,7 @@ mod tests {
         let p = proxy("gone").await;
         let stream = p.accept().await;
         p.say("eins");
-        drop((stream, p.listener));
-        std::fs::remove_file(&p.path).unwrap();
+        drop((stream, p.listener, p.file));
         p.texts.send(Text::Interim("zwei".into())).unwrap();
         let (text, result) = p.delivery.await.unwrap();
         assert_eq!(text, "eins zwei");
