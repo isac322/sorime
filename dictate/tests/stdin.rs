@@ -179,16 +179,21 @@ fn voice() -> Vec<u8> {
 
 /// The pause is a second, and somebody else goes on speaking.
 fn dictate_in_noise(name: &str, model: &str, texts: &'static [&str]) -> (Duration, Vec<String>) {
+    dictate(name, model, texts, "1000", 20)
+}
+
+/// Speech of some seconds, then silence.
+fn dictate(name: &str, model: &str, texts: &'static [&str], pause: &str, seconds: usize) -> (Duration, Vec<String>) {
     let world = World::new(name);
     let (address, service) = service(texts);
     let config = format!(
         "provider = \"gemini\"\nnotifications = false\nkeep_awake = false\ninterim = false\n[providers.gemini]\nmodel = \"{model}\"\nbase_url = \"{address}\"\napi_key_command = \"echo key\"\n"
     );
     fs::write(world.dir.join("sorime.toml"), config).unwrap();
-    let mut dictation = world.start(&["--stdin", "--silence", "1000"]);
+    let mut dictation = world.start(&["--stdin", "--silence", pause]);
     let mut input = dictation.stdin.take().unwrap();
     let writer = thread::spawn(move || {
-        for piece in voice().chunks(3200).cycle() {
+        for piece in voice().repeat(seconds).chunks(3200).chain(std::iter::repeat(&[0; 3200][..])) {
             if input.write_all(piece).is_err() {
                 break;
             }
@@ -223,6 +228,13 @@ fn inv11_the_last_word_starts_the_pause_if_its_sentence_does_not_end() {
     // Until the first text a dictation gets more time, which is over by then.
     assert!((0.9..1.8).contains(&rest.as_secs_f32()), "{rest:?}");
     assert_eq!(texts, ["Crest"], "the text after the end is not lost");
+}
+
+#[test]
+fn inv11_text_that_comes_late_is_waited_for() {
+    // The speech was longer ago than a text usually needs.
+    let (_, texts) = dictate("late", "", &[], "4500", 1);
+    assert_eq!(texts, ["Crest"]);
 }
 
 #[test]

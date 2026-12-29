@@ -72,6 +72,8 @@ struct Dictation {
     proxy: mpsc::UnboundedSender<Text>,
     /// Sent since the last final text, sent again after a reconnect.
     unconfirmed: VecDeque<Vec<u8>>,
+    /// Finds speech in what was sent since the last final text.
+    speech: vad::Silence,
     /// Text that is not final yet. Empty between utterances.
     interim: String,
     stopping: bool,
@@ -124,8 +126,8 @@ impl Dictation {
 
     /// Whether text may still come for what was sent.
     fn is_text_due(&self) -> bool {
-        let audio = self.unconfirmed.iter().flat_map(|data| vad::samples(data));
-        !self.interim.is_empty() || connection::rate(&self.session) != INPUT_RATE || vad::may_have_speech(audio)
+        let late = STOP_LIMIT.as_millis() as usize;
+        !self.interim.is_empty() || connection::rate(&self.session) != INPUT_RATE || self.speech.heard_within(late)
     }
 
     /// Returns when the connection should be replaced or the dictation is over, and then whether
@@ -153,6 +155,7 @@ impl Dictation {
             tokio::select! {
                 data = self.audio.recv(), if !self.stopping => match data {
                     Some(data) => {
+                        self.speech.feed(vad::samples(&data));
                         self.unconfirmed.push_back(data);
                         connection.audio(&self.unconfirmed[self.unconfirmed.len() - 1]).await?;
                     }
@@ -192,6 +195,7 @@ impl Dictation {
                                 self.send(Text::Final, &text);
                                 // Speech may have resumed while the final text was on its way.
                                 self.forget_audio(CHUNKS / 2);
+                                self.speech.forget_before(500);
                                 if self.stopping && !reports_end {
                                     patience = Duration::from_secs(1);
                                 }
@@ -460,6 +464,7 @@ async fn dictate(input: Input, term: &mut Signal, int: &mut Signal) -> Result<()
         audio,
         proxy: proxy_tx,
         unconfirmed: VecDeque::new(),
+        speech: vad::Silence::careful(),
         interim: String::new(),
         stopping: false,
         failures: 0,

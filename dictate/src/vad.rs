@@ -111,6 +111,7 @@ pub struct Silence {
     speech: f32,
     run: usize,
     frames: usize,
+    heard: bool,
 }
 
 impl Default for Silence {
@@ -121,7 +122,12 @@ impl Default for Silence {
 
 impl Silence {
     fn above(speech: f32) -> Self {
-        Self { detector: Detector::default_boxed(), level: Level(0.0), rest: Vec::with_capacity(FRAME_SIZE), speech, run: 0, frames: 0 }
+        Self { detector: Detector::default_boxed(), level: Level(0.0), rest: Vec::with_capacity(FRAME_SIZE), speech, run: 0, frames: 0, heard: false }
+    }
+
+    /// Also takes quiet sounds for speech.
+    pub fn careful() -> Self {
+        Self::above(SILENCE)
     }
 
     /// Takes 16 kHz audio. Returns the milliseconds since the last speech, or since the start.
@@ -134,18 +140,21 @@ impl Silence {
             self.level.adjust(&mut self.rest, true);
             self.run = if self.detector.predict_i16(&self.rest) > self.speech { self.run + 1 } else { 0 };
             self.frames = if self.run >= MIN_SPEECH { 0 } else { self.frames + 1 };
+            self.heard |= self.frames == 0;
             self.rest.clear();
         }
         self.frames * FRAME_MS
     }
-}
 
-/// Whether somebody may have spoken in this 16 kHz audio, even if quietly.
-pub fn may_have_speech(audio: impl IntoIterator<Item = i16>) -> bool {
-    let mut silence = Silence::above(SILENCE);
-    let mut samples = 0;
-    let silent = silence.feed(audio.into_iter().inspect(|_| samples += 1));
-    silent < samples / FRAME_SIZE * FRAME_MS
+    /// Whether the last speech is not longer ago than this, and not forgotten.
+    pub fn heard_within(&self, ms: usize) -> bool {
+        self.heard && self.frames * FRAME_MS < ms
+    }
+
+    /// Forgets the speech that is longer ago than this.
+    pub fn forget_before(&mut self, ms: usize) {
+        self.heard = self.heard_within(ms);
+    }
 }
 
 /// 16-bit little-endian samples.
