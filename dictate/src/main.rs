@@ -126,8 +126,7 @@ impl Dictation {
 
     /// Whether text may still come for what was sent.
     fn is_text_due(&self) -> bool {
-        let late = STOP_LIMIT.as_millis() as usize;
-        !self.interim.is_empty() || connection::rate(&self.session) != INPUT_RATE || self.speech.heard_within(late)
+        !self.interim.is_empty() || connection::rate(&self.session) != INPUT_RATE || self.speech.is_heard()
     }
 
     /// Returns when the connection should be replaced or the dictation is over, and then whether

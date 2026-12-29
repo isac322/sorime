@@ -6,7 +6,7 @@ use std::{
     os::unix::{fs::PermissionsExt, net::UnixListener},
     path::PathBuf,
     process::{Child, Command, Stdio},
-    sync::mpsc,
+    sync::{Mutex, mpsc},
     thread,
     time::{Duration, Instant},
 };
@@ -14,6 +14,9 @@ use tokio_tungstenite::tungstenite;
 
 const MODEL: &str = "#!/bin/sh\nread job\necho R\ncat > \"$WORLD/heard\"\necho Chello\necho D\n";
 const RECORDER: &str = "#!/bin/sh\nhead -c 32000 /dev/zero\n";
+
+/// A program cannot start while it is open for writing, also in a process that another test just forked.
+static PROGRAMS: Mutex<()> = Mutex::new(());
 
 struct World {
     dir: PathBuf,
@@ -31,12 +34,14 @@ impl World {
         // The path of a socket has to be short.
         let dir = std::env::temp_dir().join(format!("sorime-{name}-{}", std::process::id()));
         fs::create_dir_all(dir.join("bin")).unwrap();
+        let programs = PROGRAMS.lock();
         fs::copy(env!("CARGO_BIN_EXE_sorime"), dir.join("bin/sorime")).unwrap();
         for (file, script) in [("sorime-local", MODEL), ("pw-record", RECORDER), ("notify-send", "#!/bin/sh\n")] {
             let file = dir.join("bin").join(file);
             fs::write(&file, script).unwrap();
             fs::set_permissions(file, fs::Permissions::from_mode(0o755)).unwrap();
         }
+        drop(programs);
         fs::write(dir.join("model"), "").unwrap();
         let config = format!("provider = \"local\"\nnotifications = false\nkeep_awake = false\n[providers.local]\nmodel = \"{}\"\n", dir.join("model").display());
         fs::write(dir.join("sorime.toml"), config).unwrap();
@@ -60,6 +65,7 @@ impl World {
         let mut command = Command::new(self.dir.join("bin/sorime"));
         command.envs([("PATH", path.as_str()), ("LC_ALL", "C")]);
         command.envs([("WORLD", &self.dir), ("XDG_CONFIG_HOME", &self.dir), ("XDG_DATA_HOME", &self.dir), ("XDG_RUNTIME_DIR", &self.dir)]);
+        let _programs = PROGRAMS.lock();
         command.args(arguments).stdin(Stdio::piped()).stderr(Stdio::piped()).spawn().unwrap()
     }
 
@@ -182,7 +188,7 @@ fn dictate_in_noise(name: &str, model: &str, texts: &'static [&str]) -> (Duratio
     dictate(name, model, texts, "1000", 20)
 }
 
-/// Speech of some seconds, then silence.
+/// Speech of some seconds, then silence, of which half a second passes in a tenth.
 fn dictate(name: &str, model: &str, texts: &'static [&str], pause: &str, seconds: usize) -> (Duration, Vec<String>) {
     let world = World::new(name);
     let (address, service) = service(texts);
@@ -193,7 +199,7 @@ fn dictate(name: &str, model: &str, texts: &'static [&str], pause: &str, seconds
     let mut dictation = world.start(&["--stdin", "--silence", pause]);
     let mut input = dictation.stdin.take().unwrap();
     let writer = thread::spawn(move || {
-        for piece in voice().repeat(seconds).chunks(3200).chain(std::iter::repeat(&[0; 3200][..])) {
+        for piece in voice().repeat(seconds).chunks(3200).chain(std::iter::repeat(&[0; 16_000][..])) {
             if input.write_all(piece).is_err() {
                 break;
             }
@@ -232,7 +238,7 @@ fn inv11_the_last_word_starts_the_pause_if_its_sentence_does_not_end() {
 
 #[test]
 fn inv11_text_that_comes_late_is_waited_for() {
-    // The speech was longer ago than a text usually needs.
+    // The speech was much longer ago than a text usually needs.
     let (_, texts) = dictate("late", "", &[], "4500", 1);
     assert_eq!(texts, ["Crest"]);
 }

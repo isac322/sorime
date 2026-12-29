@@ -146,14 +146,14 @@ impl Silence {
         self.frames * FRAME_MS
     }
 
-    /// Whether the last speech is not longer ago than this, and not forgotten.
-    pub fn heard_within(&self, ms: usize) -> bool {
-        self.heard && self.frames * FRAME_MS < ms
+    /// Whether there was speech that is not forgotten.
+    pub fn is_heard(&self) -> bool {
+        self.heard
     }
 
     /// Forgets the speech that is longer ago than this.
     pub fn forget_before(&mut self, ms: usize) {
-        self.heard = self.heard_within(ms);
+        self.heard &= self.frames * FRAME_MS < ms;
     }
 }
 
