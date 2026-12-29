@@ -1,6 +1,9 @@
 //! The icon that shows on the desktop whether Sorime listens.
-use crate::{Command, State};
-use ksni::{Handle, MenuItem, Status, ToolTip, TrayMethods, menu::StandardItem};
+use crate::{
+    Command, State,
+    picture::{Kind, pictures},
+};
+use ksni::{Handle, Icon, MenuItem, Status, ToolTip, TrayMethods, menu::StandardItem};
 use sorime::i18n::tr;
 use std::sync::{
     Arc,
@@ -11,8 +14,10 @@ use tokio::sync::mpsc;
 pub struct Tray {
     pub state: State,
     pub message: String,
-    /// During a dictation: shows the red dot, not what started it.
+    /// During a dictation: with the red dot.
     pub lit: bool,
+    /// What started the last dictation.
+    pub kind: Kind,
     /// Whether the desktop shows the icon.
     pub shown: Arc<AtomicBool>,
     pub commands: mpsc::UnboundedSender<Command>,
@@ -55,12 +60,20 @@ impl ksni::Tray for Tray {
 
     fn icon_name(&self) -> String {
         match self.state {
-            State::Dictating | State::DictatingByKey if self.lit => "media-record",
-            State::DictatingByKey => "input-keyboard",
-            State::Dictating | State::Listening => "audio-input-microphone",
+            // `icon_pixmap`
+            State::Dictating | State::DictatingByKey | State::Finishing => "",
+            State::Listening => "audio-input-microphone",
             State::Off | State::Paused | State::Error | State::NoMicrophone => "microphone-sensitivity-muted",
         }
         .into()
+    }
+
+    fn icon_pixmap(&self) -> Vec<Icon> {
+        match self.state {
+            State::Dictating | State::DictatingByKey => pictures(self.kind, self.lit),
+            State::Finishing => pictures(self.kind, false),
+            _ => Vec::new(),
+        }
     }
 
     fn attention_icon_name(&self) -> String {
@@ -72,6 +85,7 @@ impl ksni::Tray for Tray {
             State::Listening => tr("Listening for the wake word. Click to pause."),
             State::Dictating => tr("Dictating, started with the wake word. A pause or a click ends it."),
             State::DictatingByKey => tr("Dictating, started with the shortcut. Press it again or click to stop."),
+            State::Finishing => tr("The dictation has ended. Its last words are still being written."),
             State::Paused => tr("Paused. The microphone is off. Click to listen again."),
             State::Off | State::Error | State::NoMicrophone => self.message.clone(),
         };
@@ -79,7 +93,8 @@ impl ksni::Tray for Tray {
     }
 
     fn activate(&mut self, _x: i32, _y: i32, _token: Option<String>) {
-        self.ask(if self.is_dictating() { Command::StopDictation } else { self.toggle() });
+        // Whoever clicks twice does not want to pause.
+        self.ask(if self.is_dictating() || self.state == State::Finishing { Command::StopDictation } else { self.toggle() });
     }
 
     fn menu(&self) -> Vec<MenuItem<Self>> {

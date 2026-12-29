@@ -272,14 +272,8 @@ impl Connection {
     /// A normal close: the server sees that nothing went wrong.
     pub async fn close(self) {
         match self {
-            Self::Socket(mut s) => {
-                let _ = timeout(Duration::from_secs(1), async {
-                    s.ws.close(None).await?;
-                    while let Some(Ok(_)) = s.ws.next().await {}
-                    Ok::<_, tungstenite::Error>(())
-                })
-                .await;
-            }
+            // Not every service answers it, and the user would wait for that.
+            Self::Socket(mut s) => drop(timeout(Duration::from_secs(1), s.ws.close(None)).await),
             Self::Worker(mut w) => drop(w.child.kill().await),
         }
     }

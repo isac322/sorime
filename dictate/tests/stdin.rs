@@ -110,6 +110,24 @@ fn inv11_the_end_of_standard_input_is_a_normal_end() {
 }
 
 #[test]
+fn inv11_silence_ends_a_dictation_of_the_wake_word() {
+    let world = World::new("silence");
+    let mut dictation = world.start(&["--stdin", "--silence", "500"]);
+    let input = dictation.stdin.take().unwrap();
+    // The writer goes on, as a microphone does.
+    let writer = thread::spawn(move || {
+        let mut input = input;
+        while input.write_all(&[0; 3200]).is_ok() {
+            thread::sleep(Duration::from_millis(100));
+        }
+    });
+    succeeds(dictation);
+    writer.join().unwrap();
+    assert!(world.heard().len() >= 16_000, "{} bytes", world.heard().len());
+    assert_eq!(world.texts(), ["Chello"]);
+}
+
+#[test]
 fn inv11_the_shortcut_stops_a_dictation_from_standard_input() {
     let world = World::new("shortcut");
     let mut dictation = world.start(&["--stdin"]);

@@ -15,15 +15,16 @@ use tokio::time::{sleep, timeout};
 use zbus::{Connection, Proxy, connection::Builder, interface};
 
 const RECORDER: &str = "#!/bin/sh\necho \"$@\" > \"$WORLD/arguments\"\necho $$ > \"$WORLD/recorder\"\nexec tail -c +1 -f \"$WORLD/microphone\"\n";
+/// Ends by itself after some sound, if a pause of 3 seconds may end it.
 const DICTATION: &str = "#!/bin/sh
-[ \"$1\" = --stdin ] || exit 1
+[ \"$1 $2\" = '--stdin --silence' ] || exit 1
 echo $$ > \"$XDG_RUNTIME_DIR/sorime.pid\"
-cat > \"$WORLD/part\"
+if [ \"$3\" = 3000 ]; then head -c 120000; else cat; fi > \"$WORLD/part\"
 : > \"$XDG_RUNTIME_DIR/sorime.pid\"
 mv \"$WORLD/part\" \"$WORLD/dictated\"
 ";
-/// Runs until its standard input ends.
-const OTHER: &str = "#!/bin/sh\necho $$ > \"$XDG_RUNTIME_DIR/sorime.pid\"\nread line\n: > \"$XDG_RUNTIME_DIR/sorime.pid\"\n";
+/// Its microphone is off after a line on its standard input, and it runs until the next one.
+const OTHER: &str = "#!/bin/sh\necho $$ > \"$XDG_RUNTIME_DIR/sorime.pid\"\nread line && echo stopping >> \"$XDG_RUNTIME_DIR/sorime.pid\"\nread line\n: > \"$XDG_RUNTIME_DIR/sorime.pid\"\n";
 
 /// A field of a protobuf message that has a length: text, bytes or another message.
 fn field(number: u8, content: impl AsRef<[u8]>) -> Vec<u8> {
@@ -75,6 +76,29 @@ fn sound_with_word() -> (Vec<i16>, usize) {
         all[piece * CHUNK + 700] = peak;
     }
     (all, 31 * CHUNK)
+}
+
+#[derive(Clone, Debug, PartialEq)]
+enum Picture {
+    Theme(String),
+    /// ARGB
+    Drawn(Vec<u8>),
+}
+
+impl Picture {
+    fn pixels(&self) -> &[[u8; 4]] {
+        let Self::Drawn(data) = self else { panic!("{self:?} is not drawn") };
+        data.as_chunks().0
+    }
+
+    fn has_dot(&self) -> bool {
+        self.pixels().iter().filter(|[_, r, g, b]| *r > 200 && *g < 60 && *b < 80).count() > 40
+    }
+
+    /// The part that the dot never covers.
+    fn upper_half(&self) -> &[[u8; 4]] {
+        &self.pixels()[..self.pixels().len() * 9 / 22]
+    }
 }
 
 struct Desktop;
@@ -181,10 +205,18 @@ impl World {
         names.into_iter().find(|n| n.starts_with("org.kde.StatusNotifierItem-")).expect("there is an icon")
     }
 
-    async fn icon(&self) -> String {
+    async fn property<T: TryFrom<zbus::OwnedVariant, Error: std::fmt::Debug>>(&self, name: &str) -> T {
         let (path, properties) = ("/StatusNotifierItem", Some("org.freedesktop.DBus.Properties"));
-        let icon = self.bus.call_method(Some(self.item().await), path, properties, "Get", &("org.kde.StatusNotifierItem", "IconName")).await.unwrap();
-        String::try_from(icon.body().deserialize::<zbus::OwnedVariant>().unwrap()).unwrap()
+        let value = self.bus.call_method(Some(self.item().await), path, properties, "Get", &("org.kde.StatusNotifierItem", name)).await.unwrap();
+        T::try_from(value.body().deserialize::<zbus::OwnedVariant>().unwrap()).unwrap()
+    }
+
+    /// The name of the picture in the theme, or the drawn picture.
+    async fn icon(&self) -> Picture {
+        let name: String = self.property("IconName").await;
+        let drawn: Vec<(i32, i32, Vec<u8>)> = self.property("IconPixmap").await;
+        assert!(name.is_empty() != drawn.is_empty(), "one of the two");
+        drawn.into_iter().next().map_or(Picture::Theme(name), |(_, _, data)| Picture::Drawn(data))
     }
 
     async fn click(&self) {
@@ -202,7 +234,7 @@ impl World {
     }
 
     /// The pictures of the icon while a second and a half of silence is heard, each time it changes.
-    async fn icons(&self) -> Vec<String> {
+    async fn icons(&self) -> Vec<Picture> {
         let mut icons = Vec::new();
         for _ in 0..75 {
             self.say(&[0; CHUNK]);
@@ -360,22 +392,36 @@ async fn inv13_the_icon_tells_what_started_a_dictation() {
         world.proxy().await.call_method("Reload", &()).await.unwrap();
     };
     change(&config).await;
-    assert_eq!(world.icons().await, ["audio-input-microphone"], "it does not blink while it only listens");
+    assert_eq!(world.icons().await, [Picture::Theme("audio-input-microphone".into())], "it does not blink while it only listens");
 
+    // Only the dot blinks, and what started the dictation stays.
+    let blinks = |icons: &[Picture]| {
+        assert!(icons.len() > 1 && icons.windows(2).all(|i| i[0].has_dot() != i[1].has_dot() && i[0].upper_half() == i[1].upper_half()));
+    };
     let mut other = world.other().await;
-    let icons = world.icons().await;
-    assert!(icons.len() > 1 && icons.iter().all(|i| ["media-record", "input-keyboard"].contains(&i.as_str())), "{icons:?}");
+    let by_key = world.icons().await;
+    blinks(&by_key);
     change(&format!("blink = false\n{config}")).await;
     sleep(Duration::from_millis(200)).await;
-    assert_eq!(world.icons().await, ["media-record"], "the user does not want it to blink");
-    drop(other.stdin.take());
+    let steady = world.icons().await;
+    assert!(steady.len() == 1 && steady[0].has_dot(), "the user does not want it to blink");
+    // Its microphone is off, and its last text is on its way.
+    let mut input = other.stdin.take().unwrap();
+    input.write_all(b"\n").unwrap();
+    until("the other dictation has stopped", || fs::read_to_string(world.dir.join("sorime.pid")).unwrap().contains("stopping")).await;
+    world.say(&[0; CHUNK]);
+    world.wait_for("finishing").await;
+    let finishing = world.icon().await;
+    assert!(!finishing.has_dot() && finishing.upper_half() == steady[0].upper_half());
+    drop(input);
     other.wait().unwrap();
 
     change(&config).await;
     world.say(&sound_with_word().0);
     world.wait_for("dictating").await;
-    let icons = world.icons().await;
-    assert!(icons.len() > 1 && icons.iter().all(|i| ["media-record", "audio-input-microphone"].contains(&i.as_str())), "{icons:?}");
+    let by_word = world.icons().await;
+    blinks(&by_word);
+    assert_ne!(by_word[0].upper_half(), by_key[0].upper_half());
 }
 
 #[tokio::test]

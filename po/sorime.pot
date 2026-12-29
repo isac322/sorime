@@ -8,7 +8,7 @@ msgid ""
 msgstr ""
 "Project-Id-Version: sorime\n"
 "Report-Msgid-Bugs-To: \n"
-"POT-Creation-Date: 2026-12-29 15:40+0900\n"
+"POT-Creation-Date: 2026-12-29 16:23+0900\n"
 "PO-Revision-Date: YEAR-MO-DA HO:MI+ZONE\n"
 "Last-Translator: FULL NAME <EMAIL@ADDRESS>\n"
 "Language-Team: LANGUAGE <LL@li.org>\n"
@@ -410,6 +410,9 @@ msgstr ""
 msgid "Dictating, started with the shortcut. Press it again or click to stop."
 msgstr ""
 
+msgid "The dictation has ended. Its last words are still being written."
+msgstr ""
+
 msgid "Paused. The microphone is off. Click to listen again."
 msgstr ""
 
@@ -519,8 +522,9 @@ msgid "Blink in the system tray while dictating"
 msgstr ""
 
 msgid ""
-"With a microphone after the wake word, and with a keyboard after the "
-"shortcut. The icon is there only while the wake word is in use."
+"A red dot blinks on the icon, over a microphone after the wake word and over "
+"a keyboard after the shortcut. The icon is there only while the wake word is "
+"in use."
 msgstr ""
 
 msgid "Keep the screen unlocked while dictating"
@@ -536,6 +540,9 @@ msgid "Compare the two"
 msgstr ""
 
 msgid "Writing what you say"
+msgstr ""
+
+msgid "Writing the last words"
 msgstr ""
 
 msgid "Choose a shortcut"

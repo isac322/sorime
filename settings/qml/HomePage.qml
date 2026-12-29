@@ -19,6 +19,7 @@ FormCard.FormCardPage {
     // Only a dictation after the wake word ends by itself.
     readonly property bool byKey: Voice.state === "dictating_by_key"
     readonly property bool dictating: byKey || Voice.state === "dictating"
+    readonly property bool finishing: Voice.state === "finishing"
 
     title: Backend.tr("Dictation")
     header: ErrorBanner {}
@@ -83,6 +84,9 @@ FormCard.FormCardPage {
                 if (page.dictating) {
                     return Backend.tr("Writing what you say");
                 }
+                if (page.finishing) {
+                    return Backend.tr("Writing the last words");
+                }
                 if (!page.wake) {
                     return Backend.shortcut === "" ? Backend.tr("Choose a shortcut") : Backend.tr("Press %1 and speak").arg(Backend.shortcut);
                 }
@@ -107,6 +111,9 @@ FormCard.FormCardPage {
             text: {
                 if (page.wake && Voice.message !== "") {
                     return Voice.message;
+                }
+                if (page.finishing) {
+                    return Backend.tr("The dictation has ended. Its last words are still being written.");
                 }
                 const local = page.provider === null || page.provider.local;
                 if (page.byKey) {

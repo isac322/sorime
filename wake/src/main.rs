@@ -5,11 +5,13 @@
 mod bus;
 mod dictation;
 mod microphone;
+mod picture;
 mod tray;
 
 use bus::Bus;
-use dictation::Dictation;
+use dictation::{Dictation, Phase};
 use microphone::Microphone;
+use picture::Kind;
 use sorime::{
     config::{self, Config, Mode},
     i18n::{self, tr, trf},
@@ -50,6 +52,8 @@ enum State {
     Dictating,
     /// Started by the shortcut. Only the shortcut ends it.
     DictatingByKey,
+    /// The microphone does not record for a dictation any more, and its last text is on its way.
+    Finishing,
     NoMicrophone,
     Error,
 }
@@ -63,6 +67,7 @@ impl State {
             Self::Paused => "paused",
             Self::Dictating => "dictating",
             Self::DictatingByKey => "dictating_by_key",
+            Self::Finishing => "finishing",
             Self::NoMicrophone => "no_microphone",
             Self::Error => "error",
         }
@@ -119,6 +124,8 @@ struct Program {
     /// Since when it shows this state.
     since: Instant,
     lit: bool,
+    /// What started the last dictation.
+    kind: Kind,
     paused: bool,
     microphone: Option<Microphone>,
     /// Sound does arrive.
@@ -127,7 +134,9 @@ struct Program {
     last_sound: Instant,
     dictation: Option<Dictation>,
     /// A dictation runs that the wake word did not start.
-    other_dictation: bool,
+    other_dictation: Option<Phase>,
+    /// The dictation after the wake word has stopped by itself or by the shortcut.
+    ending: bool,
     unused_since: Instant,
 }
 
@@ -150,10 +159,11 @@ impl Program {
             (State::Error, problem.clone())
         } else if !self.may_listen() {
             (State::Error, tr("The desktop has no system tray that shows when Sorime listens. So it does not listen."))
-        } else if self.dictation.is_some() {
-            (State::Dictating, String::new())
-        } else if self.other_dictation {
-            (State::DictatingByKey, String::new())
+        } else if let Some(dictation) = &self.dictation {
+            let finishing = dictation.is_finishing() || self.ending;
+            (if finishing { State::Finishing } else { State::Dictating }, String::new())
+        } else if let Some(phase) = self.other_dictation {
+            (if phase == Phase::Finishing { State::Finishing } else { State::DictatingByKey }, String::new())
         } else if !self.alive {
             (State::NoMicrophone, tr("The microphone is not available. Sorime listens again as soon as it is back."))
         } else {
@@ -193,7 +203,7 @@ impl Program {
         self.update_tray().await;
         if !self.may_listen() {
             self.stop_listening();
-            self.other_dictation = false;
+            self.other_dictation = None;
             self.alive = true;
         } else if self.microphone.is_none() && (self.alive || self.last_sound.elapsed() >= RETRY) {
             match Microphone::start(self.config.source.as_deref()) {
@@ -204,6 +214,11 @@ impl Program {
         }
         let now = self.state();
         let changed = now != self.showing;
+        match now.0 {
+            State::Dictating => self.kind = Kind::Microphone,
+            State::DictatingByKey => self.kind = Kind::Keyboard,
+            _ => {}
+        }
         if changed {
             self.showing = now;
             self.since = Instant::now();
@@ -215,7 +230,7 @@ impl Program {
         if changed || lit != self.lit {
             self.lit = lit;
             if let Some(tray) = &self.tray {
-                tray.update(|t| (t.state, t.message, t.lit) = (*state, message.clone(), lit)).await;
+                tray.update(|t| (t.state, t.message, t.lit, t.kind) = (*state, message.clone(), lit, self.kind)).await;
             }
         }
         if changed {
@@ -235,7 +250,7 @@ impl Program {
             }
         } else if self.tray.is_none() {
             let (state, message) = self.showing.clone();
-            let tray = Tray { state, message, lit: self.lit, shown: self.shown.clone(), commands: self.commands.clone() };
+            let tray = Tray { state, message, lit: self.lit, kind: self.kind, shown: self.shown.clone(), commands: self.commands.clone() };
             self.shown.store(true, Relaxed);
             match tray.show().await {
                 Ok(tray) => self.tray = Some(tray),
@@ -260,7 +275,10 @@ impl Program {
     fn stop_dictation(&mut self) {
         match &mut self.dictation {
             Some(dictation) => dictation.finish(),
-            None => dictation::stop_running(),
+            None => {
+                dictation::stop_running();
+                self.other_dictation = self.other_dictation.map(|_| Phase::Finishing);
+            }
         }
     }
 
@@ -282,13 +300,14 @@ impl Program {
         self.alive = true;
         if let Some(dictation) = &mut self.dictation {
             dictation.hear(sound);
+            self.ending = dictation::phase() == Some(Phase::Finishing);
         } else if let Some(listener) = &mut self.listener {
-            let other = dictation::is_running();
-            if other && !self.other_dictation {
+            let other = dictation::phase();
+            if other.is_some() && self.other_dictation.is_none() {
                 listener.reset();
             }
             self.other_dictation = other;
-            if !other {
+            if other.is_none() {
                 let heard = listener.feed(sound);
                 match heard {
                     Ok(Some(rest)) => self.react(&rest).await,
@@ -312,7 +331,7 @@ impl Program {
             listener.reset();
         }
         match sibling("sorime").and_then(|program| Dictation::start(&program, self.config.wake.silence_ms, sound)) {
-            Ok(dictation) => self.dictation = Some(dictation),
+            Ok(dictation) => (self.dictation, self.ending) = (Some(dictation), false),
             Err(e) => self.problem = Some(trf("Could not start the dictation: {}", e)),
         }
     }
@@ -418,12 +437,14 @@ async fn run() -> Result<(), String> {
         showing: (State::Off, String::new()),
         since: Instant::now(),
         lit: true,
+        kind: Kind::Microphone,
         paused: false,
         microphone: None,
         alive: true,
         last_sound: Instant::now(),
         dictation: None,
-        other_dictation: false,
+        other_dictation: None,
+        ending: false,
         unused_since: Instant::now(),
     };
     program.reload();

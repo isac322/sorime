@@ -68,7 +68,7 @@ FormCard.FormCardPage {
         FormCard.FormDelegateSeparator {}
         FormCard.FormSwitchDelegate {
             text: Backend.tr("Blink in the system tray while dictating")
-            description: Backend.tr("With a microphone after the wake word, and with a keyboard after the shortcut. The icon is there only while the wake word is in use.")
+            description: Backend.tr("A red dot blinks on the icon, over a microphone after the wake word and over a keyboard after the shortcut. The icon is there only while the wake word is in use.")
             checked: Backend.blink
             onToggled: {
                 Backend.blink = checked;

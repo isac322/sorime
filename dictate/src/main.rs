@@ -1,7 +1,8 @@
 //! Dictation: microphone -> speech recognition -> sorime-proxy.
 //!
 //! Run once to start and again to stop. With `--stdin` the sound comes from standard input, as
-//! 16-bit samples at 16 kHz, and the dictation stops at its end.
+//! 16-bit samples at 16 kHz, and the dictation stops at its end. With `--silence` and milliseconds
+//! after it, a pause of that length ends it too.
 
 use sorime::{
     config::{self, Config, Session},
@@ -21,6 +22,10 @@ use std::{
     os::{fd::FromRawFd, unix::net::UnixStream as StdStream},
     pin::pin,
     process::{Command, ExitCode, Stdio},
+    sync::{
+        Arc,
+        atomic::{AtomicUsize, Ordering::Relaxed},
+    },
     thread,
     time::Duration,
 };
@@ -46,6 +51,10 @@ const STOP_LIMIT: Duration = Duration::from_secs(10);
 /// A processor may need this long for the last sentence.
 const LOCAL_STOP_LIMIT: Duration = Duration::from_secs(60);
 const PING_EVERY: Duration = Duration::from_secs(10);
+/// The first text follows the speech within this time.
+const FIRST_TEXT: Duration = Duration::from_secs(3);
+/// While somebody speaks, new text comes more often than this.
+const NEXT_TEXT: Duration = Duration::from_secs(2);
 /// Without any frame, not even a pong, the connection is dead.
 const DEAD_AFTER: Duration = Duration::from_secs(25);
 
@@ -69,6 +78,24 @@ struct Dictation {
     interim: String,
     stopping: bool,
     failures: u32,
+    /// Ends the dictation by itself.
+    pause: Option<Pause>,
+}
+
+/// The silence after which a dictation ends that the wake word started.
+struct Pause {
+    limit: Duration,
+    /// Milliseconds since the last speech in the sound.
+    silent: Arc<AtomicUsize>,
+    /// It has ended the dictation.
+    is_over: bool,
+}
+
+/// Whether the user has stopped speaking. `silent` is the time without speech in the sound, and `textless` that
+/// without new text. Text tells that quiet speech goes on, and its absence that a noise is no speech. `live` is
+/// a service that shows text while somebody speaks.
+fn is_over(limit: Duration, silent: Duration, textless: Duration, live: bool) -> bool {
+    silent >= limit && textless >= limit.min(NEXT_TEXT) || live && textless >= limit + FIRST_TEXT
 }
 
 impl Dictation {
@@ -81,12 +108,21 @@ impl Dictation {
         let _ = self.proxy.send(text(self.config.replace(&text::line(words))));
     }
 
+    /// Whether text appears while somebody speaks.
+    fn is_live(&self) -> bool {
+        let provider = self.session.provider;
+        provider.is_live(&self.session.model) && (self.config.interim || !provider.is_local())
+    }
+
     /// Seconds of audio that may contain speech without any text so far.
     fn unheard(&self) -> usize {
-        let provider = self.session.provider;
-        let silent = !provider.is_live(&self.session.model) || provider.is_local() && !self.config.interim;
-        // Otherwise the first interim text follows the speech within 3 seconds.
-        if silent { 30 } else { 3 }
+        if self.is_live() { FIRST_TEXT.as_secs() as usize } else { 30 }
+    }
+
+    /// Whether text may still come for what was sent.
+    fn is_text_due(&self) -> bool {
+        let audio = self.unconfirmed.iter().flat_map(|data| vad::samples(data));
+        !self.interim.is_empty() || connection::rate(&self.session) != INPUT_RATE || vad::may_have_speech(audio)
     }
 
     /// Returns when the connection should be replaced or the dictation is over, and then whether
@@ -107,6 +143,7 @@ impl Dictation {
         // Of text or the end of the recording.
         let mut last_progress = Instant::now();
         let mut last_frame = Instant::now();
+        let mut last_text = Instant::now();
         let mut next_ping = Instant::now() + PING_EVERY;
         while !done {
             tokio::select! {
@@ -117,8 +154,16 @@ impl Dictation {
                     }
                     None => {
                         self.stopping = true;
+                        mark_stopping();
                         last_progress = Instant::now();
-                        connection.finish().await?;
+                        // After a pause without text a noise is all that can be left.
+                        let paused = self.interim.is_empty() && self.pause.as_ref().is_some_and(|p| p.is_over);
+                        let waited = started.elapsed() >= FIRST_TEXT && (paused && last_text.elapsed() >= FIRST_TEXT || !self.is_text_due());
+                        if reports_end || !waited {
+                            connection.finish().await?;
+                        } else {
+                            done = true;
+                        }
                     }
                 },
                 events = connection.next() => {
@@ -128,6 +173,9 @@ impl Dictation {
                         match event {
                             Event::Interim(text) => {
                                 self.failures = 0;
+                                if text != self.interim {
+                                    last_text = last_frame;
+                                }
                                 if self.config.interim {
                                     self.send(Text::Interim, &text);
                                 }
@@ -136,6 +184,7 @@ impl Dictation {
                             Event::Final(text) => {
                                 self.interim.clear();
                                 self.failures = 0;
+                                last_text = last_frame;
                                 self.send(Text::Final, &text);
                                 // Speech may have resumed while the final text was on its way.
                                 self.forget_audio(CHUNKS / 2);
@@ -167,6 +216,15 @@ impl Dictation {
             if self.interim.is_empty() {
                 self.forget_audio(self.unheard() * CHUNKS);
             }
+            let live = remote && self.is_live();
+            if let Some(pause) = &mut self.pause {
+                let silent = Duration::from_millis(pause.silent.load(Relaxed) as u64);
+                if !self.stopping && is_over(pause.limit, silent, last_text.elapsed(), live) {
+                    pause.is_over = true;
+                    // What was recorded until now is still sent.
+                    self.audio.close();
+                }
+            }
             leaving |= started.elapsed() > connection.lifetime();
             if leaving && self.interim.is_empty() && !self.stopping {
                 break;
@@ -193,6 +251,12 @@ impl Dictation {
             }
         }
     }
+}
+
+/// Tells `sorime-wake` that the microphone is off already. The last text may take a moment.
+fn mark_stopping() {
+    let file = fs::OpenOptions::new().append(true).open(config::runtime_file("sorime.pid"));
+    let _ = file.and_then(|mut f| f.write_all(b"\nstopping"));
 }
 
 fn stop_limit(session: &Session) -> Duration {
@@ -260,8 +324,9 @@ impl Resampler {
     }
 }
 
-/// Sound from standard input. It ends early when the returned socket is shut down.
-fn standard_input(rate: u32) -> std::io::Result<(UnixStream, StdStream)> {
+/// Sound from standard input. It ends early when the returned socket is shut down. `silent` gets the
+/// milliseconds since the last speech.
+fn standard_input(rate: u32, silent: Option<Arc<AtomicUsize>>) -> std::io::Result<(UnixStream, StdStream)> {
     let (sound, mut writer) = StdStream::pair()?;
     let stop = writer.try_clone()?;
     sound.set_nonblocking(true)?;
@@ -272,9 +337,13 @@ fn standard_input(rate: u32) -> std::io::Result<(UnixStream, StdStream)> {
         let mut input = unsafe { fs::File::from_raw_fd(0) };
         let mut resampler = Resampler::new(INPUT_RATE, rate);
         let (mut data, mut filled) = ([0; 4096], 0);
+        let mut silence = vad::Silence::default();
         loop {
             let n = input.read(&mut data[filled..]).unwrap_or(0);
             filled += n;
+            if let Some(silent) = &silent {
+                silent.store(silence.feed(vad::samples(&data[..filled])), Relaxed);
+            }
             let sound = resampler.feed(vad::samples(&data[..filled]), n == 0);
             if writer.write_all(&sound).is_err() || n == 0 {
                 break;
@@ -347,7 +416,7 @@ fn microphone(config: &Config, rate: u32) -> Result<(ChildStdout, Source), Strin
     Ok((recording, Source::Microphone(recorder)))
 }
 
-async fn dictate(from_input: bool, term: &mut Signal, int: &mut Signal) -> Result<(), String> {
+async fn dictate(input: Input, term: &mut Signal, int: &mut Signal) -> Result<(), String> {
     let config = Config::load(&config::path())?;
     let session = config.session()?;
     let api_key = config.api_key()?;
@@ -358,8 +427,13 @@ async fn dictate(from_input: bool, term: &mut Signal, int: &mut Signal) -> Resul
     let proxy = delivery::connect(&path).await?;
 
     let (audio_tx, audio) = mpsc::unbounded_channel();
+    let from_input = input != Input::Microphone;
+    let pause = match input {
+        Input::Until(limit) => Some(Pause { limit, silent: Arc::default(), is_over: false }),
+        _ => None,
+    };
     let source = if from_input {
-        let (sound, stop) = standard_input(rate).map_err(|e| e.to_string())?;
+        let (sound, stop) = standard_input(rate, pause.as_ref().map(|p| p.silent.clone())).map_err(|e| e.to_string())?;
         tokio::spawn(record(sound, rate, audio_tx));
         Source::Input(stop)
     } else {
@@ -390,6 +464,7 @@ async fn dictate(from_input: bool, term: &mut Signal, int: &mut Signal) -> Resul
         interim: String::new(),
         stopping: false,
         failures: 0,
+        pause,
     };
     if notifications {
         notify(&tr("Listening"), "low");
@@ -408,6 +483,7 @@ async fn dictate(from_input: bool, term: &mut Signal, int: &mut Signal) -> Resul
             }
             () = stop_requested(term, int) => {
                 source.stop();
+                mark_stopping();
                 timeout(limit, &mut running).await.unwrap_or_else(|_| Err(incomplete()))
             }
         }
@@ -454,19 +530,39 @@ fn copy(text: &str) -> std::io::Result<()> {
     written.and(if status.success() { Ok(()) } else { Err(std::io::Error::other(status.to_string())) })
 }
 
-async fn run(from_input: bool) -> Result<(), String> {
+/// Where the sound comes from.
+#[derive(Clone, Copy, PartialEq)]
+enum Input {
+    Microphone,
+    /// Until its end.
+    Standard,
+    /// Until its end, or until nobody has spoken for this time.
+    Until(Duration),
+}
+
+impl Input {
+    fn new(arguments: &[String]) -> Self {
+        match arguments.iter().map(String::as_str).collect::<Vec<_>>()[..] {
+            ["--stdin", "--silence", ms] if let Ok(ms) = ms.parse() => Self::Until(Duration::from_millis(ms)),
+            ["--stdin", ..] => Self::Standard,
+            _ => Self::Microphone,
+        }
+    }
+}
+
+async fn run(input: Input) -> Result<(), String> {
     let error = |e: std::io::Error| e.to_string();
     let path = config::runtime_file("sorime.pid");
     let mut lock = fs::OpenOptions::new().read(true).append(true).create(true).open(path).map_err(error)?;
     if lock.try_lock().is_err() {
         // The wake word does not stop what the user started in the same moment.
-        if from_input {
+        if input != Input::Microphone {
             return Ok(());
         }
         let mut pid = String::new();
         lock.read_to_string(&mut pid).map_err(error)?;
         // Empty while the other process is just starting.
-        if let Ok(pid) = pid.trim().parse::<i32>()
+        if let Some(Ok(pid)) = pid.lines().next().map(str::parse::<i32>)
             && pid > 0
         {
             // SAFETY: the lock proves that the process still runs.
@@ -479,7 +575,7 @@ async fn run(from_input: bool) -> Result<(), String> {
     let mut int = signal(SignalKind::interrupt()).map_err(error)?;
     lock.set_len(0).map_err(error)?;
     lock.write_all(std::process::id().to_string().as_bytes()).map_err(error)?;
-    let result = dictate(from_input, &mut term, &mut int).await;
+    let result = dictate(input, &mut term, &mut int).await;
     let _ = lock.set_len(0);
     result
 }
@@ -487,7 +583,7 @@ async fn run(from_input: bool) -> Result<(), String> {
 #[tokio::main(flavor = "current_thread")]
 async fn main() -> ExitCode {
     i18n::init();
-    match run(env::args().nth(1).as_deref() == Some("--stdin")).await {
+    match run(Input::new(&env::args().skip(1).collect::<Vec<_>>())).await {
         Ok(()) => ExitCode::SUCCESS,
         Err(e) => {
             eprintln!("{e}");
@@ -500,6 +596,20 @@ async fn main() -> ExitCode {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn inv11_a_pause_ends_a_dictation_and_quiet_speech_does_not() {
+        let over = |silent: f32, textless: f32, live: bool| {
+            let [limit, silent, textless] = [5.0, silent, textless].map(Duration::from_secs_f32);
+            is_over(limit, silent, textless, live)
+        };
+        assert!(over(5.0, 4.0, true) && over(5.0, 4.0, false));
+        assert!(!over(4.9, 4.0, true), "too short");
+        assert!(!over(9.0, 1.0, true), "speech too quiet to be found, but there is text");
+        assert!(over(0.0, 8.0, true), "a noise that sounds like speech");
+        assert!(!over(0.0, 7.0, true), "the first text may be on its way");
+        assert!(!over(0.0, 60.0, false), "this service shows no text before a pause");
+    }
 
     #[test]
     fn inv11_resampling_keeps_every_moment() {
