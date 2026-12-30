@@ -81,6 +81,12 @@ impl Protocol for Gemini {
         if !text.is_empty() {
             events.push(Event::Final(text.into()));
         }
+        // The end follows the final text. For a noise that was no speech it comes without any.
+        match string(&message["voiceActivity"], "type") {
+            "ACTIVITY_START" => events.push(Event::Speech(true)),
+            "ACTIVITY_END" => events.push(Event::Speech(false)),
+            _ => {}
+        }
         if message.get("goAway").is_some() {
             events.push(Event::Leaving);
         }
