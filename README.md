@@ -129,6 +129,30 @@ If you installed Sorime in another way before, remove that first. To remove thes
 sudo rm -r /usr/local/bin/sorime{,-local,-proxy,-settings,-train,-wake} /usr/local/lib/sorime /usr/local/share/applications/sorime{,-proxy,-settings}.desktop /usr/local/share/sorime /usr/local/share/locale/*/LC_MESSAGES/sorime.mo /usr/local/share/licenses/sorime
 ```
 
+### Arch Linux (AUR)
+
+The package [`sorime-bin`](https://aur.archlinux.org/packages/sorime-bin) installs the same programs and everything they use:
+
+```sh
+yay -S sorime-bin
+```
+
+### Nix
+
+This repository is a flake. It needs no entry in nixpkgs, and builds Sorime on your computer, which takes some minutes. To try the settings without installing:
+
+```sh
+nix run github:isac322/sorime
+```
+
+To install it on NixOS, add the input `sorime.url = "github:isac322/sorime";` to your flake, and this to the configuration of the system:
+
+```nix
+environment.systemPackages = [ inputs.sorime.packages.${pkgs.stdenv.hostPlatform.system}.default ];
+```
+
+With Nix on another distribution, `nix profile install github:isac322/sorime` installs it. Local models then find no graphics card and use the processor, and wake words cannot be trained.
+
 ### From the sources
 
 ```sh
@@ -144,12 +168,16 @@ Remove it with `make uninstall` and the same `PREFIX`. Before that, choose your 
 
 ## Setup
 
+No way of installing changes your input method. You connect Sorime once, in its settings:
+
 1. Open **Sorime Settings**. If a warning about KWin is shown, press **Connect**. Sorime then starts the input method you used before.
 2. Choose how to start: with a key, or with your own word.
 3. Under **Recognition**, choose a service and paste its API key, or choose **This computer** and download a model. The key is stored in the keyring (KWallet), not in the settings file.
 4. Press **Test connection**, then try it in the field below.
 
 Press the shortcut to start a dictation and again to stop it.
+
+Before you remove Sorime, whichever way you installed it, choose your input method again in System Settings → Virtual Keyboard. Otherwise KWin looks for a program that is gone, and you type without an input method.
 
 ## Settings
 

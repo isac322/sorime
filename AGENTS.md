@@ -36,6 +36,7 @@ No test can judge these. Look at them yourself:
 | `wake/` | `sorime-wake`, listens for the wake word and shows the tray icon. Its library finds the word, also for the training. |
 | `train/` | `sorime-train`, trains a wake word. The files of a word are described in `dictate/src/wake.rs`. |
 | `settings/` | `sorime-settings`, Kirigami. |
+| `flake.nix`, `nix/` | The package for Nix. It replaces the names of helper programs in the sources by paths, so a new one belongs there too. |
 | `docs/releases/` | The notes of each release and their pictures. |
 | `tests/dist.sh` | Installs a release with the commands of the README. A program that Sorime starts belongs into these commands, for each distribution. |
 

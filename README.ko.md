@@ -129,6 +129,30 @@ sudo tar -xzf sorime-*.tar.gz -C /usr/local --strip-components=1
 sudo rm -r /usr/local/bin/sorime{,-local,-proxy,-settings,-train,-wake} /usr/local/lib/sorime /usr/local/share/applications/sorime{,-proxy,-settings}.desktop /usr/local/share/sorime /usr/local/share/locale/*/LC_MESSAGES/sorime.mo /usr/local/share/licenses/sorime
 ```
 
+### Arch Linux (AUR)
+
+[`sorime-bin`](https://aur.archlinux.org/packages/sorime-bin) 패키지가 같은 프로그램과 필요한 것을 모두 설치합니다.
+
+```sh
+yay -S sorime-bin
+```
+
+### Nix
+
+이 저장소는 flake입니다. nixpkgs에 없어도 설치할 수 있고, 내 컴퓨터에서 빌드하므로 몇 분 걸립니다. 설치하지 않고 설정 창만 열어 보려면:
+
+```sh
+nix run github:isac322/sorime
+```
+
+NixOS에 설치하려면 flake의 입력에 `sorime.url = "github:isac322/sorime";`를 넣고, 시스템 설정에 다음을 넣습니다.
+
+```nix
+environment.systemPackages = [ inputs.sorime.packages.${pkgs.stdenv.hostPlatform.system}.default ];
+```
+
+다른 배포판에서 Nix를 쓴다면 `nix profile install github:isac322/sorime`로 설치합니다. 이때 로컬 모델은 그래픽 카드를 찾지 못해 프로세서로 계산하고, 호출어는 학습할 수 없습니다.
+
 ### 소스로 설치
 
 ```sh
@@ -144,12 +168,16 @@ make install PREFIX=~/.local   # 또는: sudo make install
 
 ## 처음 설정
 
+어떤 방법으로 설치해도 입력기가 저절로 바뀌지는 않습니다. 설정 창에서 한 번 연결해야 합니다.
+
 1. **Sorime 설정**을 엽니다. KWin에 연결되지 않았다는 경고가 보이면 **연결**을 누르세요. 그러면 Sorime가 쓰던 입력기를 대신 실행합니다.
 2. 단축키로 시작할지, 나만의 호출어로 시작할지 고릅니다.
 3. **음성 인식**에서 서비스를 고르고 API 키를 붙여 넣습니다. 로컬 모델을 쓰려면 **이 컴퓨터**를 고르고 모델을 내려받습니다. 키는 설정 파일이 아니라 키링(KWallet)에 저장됩니다.
 4. **연결 시험**을 누른 뒤, 아래 칸에서 받아써 봅니다.
 
 단축키를 누르면 받아쓰기가 시작되고, 다시 누르면 끝납니다.
+
+어떤 방법으로 설치했든, Sorime를 지우기 전에 시스템 설정 → 가상 키보드에서 원래 입력기를 고르세요. 그러지 않으면 KWin이 없어진 프로그램을 찾게 되어 입력기 없이 타이핑하게 됩니다.
 
 ## 설정
 
