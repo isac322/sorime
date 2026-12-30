@@ -143,22 +143,22 @@ This repository is a flake with two packages. Choose one:
 
 | Package | What you get |
 |---|---|
-| `prebuilt` | The programs of the newest release, downloaded from GitHub |
-| `default` | The newest sources, built on your computer. That took 9 minutes with a Ryzen 7 9700X |
+| `github:isac322/sorime/release#prebuilt` | The programs of the newest release, downloaded from GitHub |
+| `github:isac322/sorime` | The newest sources, built on your computer. That took 9 minutes with a Ryzen 7 9700X |
 
 To try the settings without installing:
 
 ```sh
-nix run github:isac322/sorime#prebuilt   # or, to build: nix run github:isac322/sorime
+nix run github:isac322/sorime/release#prebuilt   # or, to build: nix run github:isac322/sorime
 ```
 
-To install it on NixOS, add the input `sorime.url = "github:isac322/sorime";` to your flake, and this to the configuration of the system, with `default` instead of `prebuilt` to build:
+To install it on NixOS, add the input `sorime.url = "github:isac322/sorime/release";` to your flake, and this to the configuration of the system, with `default` instead of `prebuilt` to build that release:
 
 ```nix
 environment.systemPackages = [ inputs.sorime.packages.${pkgs.stdenv.hostPlatform.system}.prebuilt ];
 ```
 
-With Nix on another distribution, `nix profile install github:isac322/sorime#prebuilt` installs it. Local models then find no graphics card and use the processor, and wake words cannot be trained.
+With Nix on another distribution, `nix profile install github:isac322/sorime/release#prebuilt` installs it. Local models then find no graphics card and use the processor, and wake words cannot be trained.
 
 ### From the sources
 

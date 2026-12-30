@@ -28,6 +28,10 @@ jobs:
     steps:
       - uses: actions/checkout@v4
       - uses: cachix/install-nix-action@v31
+      - if: matrix.package == 'prebuilt'
+        run: |
+          curl -sSfL "$GITHUB_SERVER_URL/$GITHUB_REPOSITORY/releases/latest/download/SHA256SUMS" -o nix/SHA256SUMS
+          git add nix/SHA256SUMS
       - run: nix build --print-build-logs .#${{ matrix.package }}
       - name: The programs start
         run: |
