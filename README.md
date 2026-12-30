@@ -139,19 +139,26 @@ yay -S sorime-bin
 
 ### Nix
 
-This repository is a flake. It needs no entry in nixpkgs, and builds Sorime on your computer, which takes some minutes. To try the settings without installing:
+This repository is a flake with two packages. Choose one:
+
+| Package | What you get |
+|---|---|
+| `prebuilt` | The programs of the newest release, downloaded from GitHub |
+| `default` | The newest sources, built on your computer. That took 9 minutes with a Ryzen 7 9700X |
+
+To try the settings without installing:
 
 ```sh
-nix run github:isac322/sorime
+nix run github:isac322/sorime#prebuilt   # or, to build: nix run github:isac322/sorime
 ```
 
-To install it on NixOS, add the input `sorime.url = "github:isac322/sorime";` to your flake, and this to the configuration of the system:
+To install it on NixOS, add the input `sorime.url = "github:isac322/sorime";` to your flake, and this to the configuration of the system, with `default` instead of `prebuilt` to build:
 
 ```nix
-environment.systemPackages = [ inputs.sorime.packages.${pkgs.stdenv.hostPlatform.system}.default ];
+environment.systemPackages = [ inputs.sorime.packages.${pkgs.stdenv.hostPlatform.system}.prebuilt ];
 ```
 
-With Nix on another distribution, `nix profile install github:isac322/sorime` installs it. Local models then find no graphics card and use the processor, and wake words cannot be trained.
+With Nix on another distribution, `nix profile install github:isac322/sorime#prebuilt` installs it. Local models then find no graphics card and use the processor, and wake words cannot be trained.
 
 ### From the sources
 

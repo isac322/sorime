@@ -22,6 +22,7 @@ No test can judge these. Look at them yourself:
 
 1. In one pull request, raise `version` in `Cargo.toml`, let `cargo check` update `Cargo.lock`, and write `docs/releases/v<version>.md` with the skill `release-notes` (`.agents/skills/release-notes/SKILL.md`).
 2. After the merge, the owner pushes the tag `v` + version on `main`. `release.yml` runs all checks, builds the programs for x86 and ARM on Debian 13 (`make dist`), installs them on the distributions that the README names (`tests/dist.sh`), and publishes them with these notes. A wrong tag publishes nothing.
+3. After the release, replace `nix/SHA256SUMS` by the file of the release, in a pull request: `curl -sSfL https://github.com/isac322/sorime/releases/latest/download/SHA256SUMS -o nix/SHA256SUMS`. Until then the Nix package `prebuilt` is the release before.
 
 ## Where things are
 
@@ -36,7 +37,7 @@ No test can judge these. Look at them yourself:
 | `wake/` | `sorime-wake`, listens for the wake word and shows the tray icon. Its library finds the word, also for the training. |
 | `train/` | `sorime-train`, trains a wake word. The files of a word are described in `dictate/src/wake.rs`. |
 | `settings/` | `sorime-settings`, Kirigami. |
-| `flake.nix`, `nix/` | The package for Nix. It replaces the names of helper programs in the sources by paths, so a new one belongs there too. |
+| `flake.nix`, `nix/` | The packages for Nix, built or `prebuilt`. Both name the helper programs that Sorime starts, so a new one belongs there too. |
 | `docs/releases/` | The notes of each release and their pictures. |
 | `tests/dist.sh` | Installs a release with the commands of the README. A program that Sorime starts belongs into these commands, for each distribution. |
 

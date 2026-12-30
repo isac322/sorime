@@ -139,19 +139,26 @@ yay -S sorime-bin
 
 ### Nix
 
-이 저장소는 flake입니다. nixpkgs에 없어도 설치할 수 있고, 내 컴퓨터에서 빌드하므로 몇 분 걸립니다. 설치하지 않고 설정 창만 열어 보려면:
+이 저장소는 flake이고, 패키지가 두 개 있습니다. 하나를 고르세요.
+
+| 패키지 | 설치되는 것 |
+|---|---|
+| `prebuilt` | 최신 릴리즈의 프로그램을 GitHub에서 내려받습니다 |
+| `default` | 최신 소스를 내 컴퓨터에서 빌드합니다. Ryzen 7 9700X에서 9분 걸렸습니다 |
+
+설치하지 않고 설정 창만 열어 보려면:
 
 ```sh
-nix run github:isac322/sorime
+nix run github:isac322/sorime#prebuilt   # 빌드하려면: nix run github:isac322/sorime
 ```
 
-NixOS에 설치하려면 flake의 입력에 `sorime.url = "github:isac322/sorime";`를 넣고, 시스템 설정에 다음을 넣습니다.
+NixOS에 설치하려면 flake의 입력에 `sorime.url = "github:isac322/sorime";`를 넣고, 시스템 설정에 다음을 넣습니다. 빌드하려면 `prebuilt` 대신 `default`를 쓰세요.
 
 ```nix
-environment.systemPackages = [ inputs.sorime.packages.${pkgs.stdenv.hostPlatform.system}.default ];
+environment.systemPackages = [ inputs.sorime.packages.${pkgs.stdenv.hostPlatform.system}.prebuilt ];
 ```
 
-다른 배포판에서 Nix를 쓴다면 `nix profile install github:isac322/sorime`로 설치합니다. 이때 로컬 모델은 그래픽 카드를 찾지 못해 프로세서로 계산하고, 호출어는 학습할 수 없습니다.
+다른 배포판에서 Nix를 쓴다면 `nix profile install github:isac322/sorime#prebuilt`로 설치합니다. 이때 로컬 모델은 그래픽 카드를 찾지 못해 프로세서로 계산하고, 호출어는 학습할 수 없습니다.
 
 ### 소스로 설치
 

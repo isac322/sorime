@@ -12,8 +12,17 @@
       ];
     in
     {
-      packages = nixpkgs.lib.genAttrs systems (system: {
-        default = nixpkgs.legacyPackages.${system}.callPackage ./nix/package.nix { };
-      });
+      packages = nixpkgs.lib.genAttrs systems (
+        system:
+        let
+          inherit (nixpkgs.legacyPackages.${system}) callPackage;
+        in
+        {
+          # Built from these sources.
+          default = callPackage ./nix/package.nix { };
+          # Downloaded from the newest release.
+          prebuilt = callPackage ./nix/prebuilt.nix { };
+        }
+      );
     };
 }

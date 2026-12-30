@@ -1,5 +1,6 @@
 name: Nix
-# Builds the flake. That takes long, so only for changes that can break it. Each release changes Cargo.lock.
+# Builds the packages of the flake. That takes long, so only for changes that can break them. Each release
+# changes Cargo.lock.
 on:
   pull_request:
     paths:
@@ -19,11 +20,15 @@ concurrency:
 
 jobs:
   build:
+    strategy:
+      fail-fast: false
+      matrix:
+        package: [default, prebuilt]
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
       - uses: cachix/install-nix-action@v31
-      - run: nix build --print-build-logs
+      - run: nix build --print-build-logs .#${{ matrix.package }}
       - name: The programs start
         run: |
           output=$(result/bin/sorime-local 2>&1 </dev/null) || true
