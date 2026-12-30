@@ -1,6 +1,7 @@
 {
   lib,
   stdenv,
+  callPackage,
   rustPlatform,
   cargo,
   rustc,
@@ -35,8 +36,8 @@ stdenv.mkDerivation {
   __structuredAttrs = true;
   strictDeps = true;
 
-  # The programs recognize each other by their process names, so only the settings, which need
-  # it for Qt, get a wrapper. The others call their helpers by path.
+  # A wrapper would change the name of the process, by which the others know a dictation. So the
+  # programs call their helpers by path.
   postPatch = ''
     replaceCommand() {
       local files
@@ -51,10 +52,6 @@ stdenv.mkDerivation {
     replaceCommand pw-record ${lib.getExe' pipewire "pw-record"}
     replaceCommand secret-tool ${lib.getExe' libsecret "secret-tool"}
     replaceCommand wl-copy ${lib.getExe' wl-clipboard "wl-copy"}
-
-    # The settings write this into the home directory, where a store path would become stale.
-    substituteInPlace settings/src/listener.rs \
-      --replace-fail 'program.display().to_string()' '"sorime-wake".to_owned()'
   '';
 
   nativeBuildInputs = [
@@ -113,6 +110,11 @@ stdenv.mkDerivation {
     wrapQtApp $out/bin/sorime-settings
     # Loaded at run time.
     patchelf --add-rpath ${lib.makeLibraryPath [ vulkan-loader ]} $out/bin/sorime-train
+
+    mv $out/bin/sorime-wake $out/bin/.sorime-wake-wrapped
+    substitute ${callPackage ./wake-launcher.nix { }} $out/bin/sorime-wake \
+      --subst-var out --subst-var-by program $out/bin/.sorime-wake-wrapped
+    chmod +x $out/bin/sorime-wake
   '';
 
   meta = {
