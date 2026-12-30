@@ -1,0 +1,16 @@
+[workspace]
+resolver = "3"
+members = ["proxy", "dictate", "local", "settings", "wake", "train"]
+# Local models need a C++ compiler and CMake.
+default-members = ["proxy", "dictate", "settings", "wake"]
+
+[workspace.package]
+version = "0.5.0"
+edition = "2024"
+rust-version = "1.91"
+license = "MIT"
+repository = "https://github.com/isac322/sorime"
+publish = false
+
+[profile.release]
+panic = "abort"
