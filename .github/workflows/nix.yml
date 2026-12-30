@@ -1,0 +1,36 @@
+name: Nix
+# Builds the flake. That takes long, so only for changes that can break it. Each release changes Cargo.lock.
+on:
+  pull_request:
+    paths:
+      - .github/workflows/nix.yml
+      - flake.nix
+      - flake.lock
+      - nix/**
+      - Makefile
+      - local/**
+      - Cargo.lock
+      - "**/Cargo.toml"
+permissions:
+  contents: read
+concurrency:
+  group: nix-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: cachix/install-nix-action@v31
+      - run: nix build --print-build-logs
+      - name: The programs start
+        run: |
+          output=$(result/bin/sorime-local 2>&1 </dev/null) || true
+          grep 'started by sorime' <<<"$output"
+          export QT_QPA_PLATFORM=offscreen QT_QUICK_BACKEND=software QT_FORCE_STDERR_LOGGING=1
+          status=0
+          output=$(timeout 20 dbus-run-session result/bin/sorime-settings 2>&1) || status=$?
+          echo "$output"
+          [ $status = 124 ]
+          ! grep -E 'is not installed|is not a type|failed to load|unavailable' <<<"$output"
