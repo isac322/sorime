@@ -1,4 +1,5 @@
-# The programs of the newest release, as GitHub built them. SHA256SUMS is a file of that release.
+# The programs of the newest release, as GitHub built them. SHA256SUMS is a file of that release, which
+# `release.yml` puts into the branch `release`.
 {
   lib,
   stdenv,

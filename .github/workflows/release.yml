@@ -133,3 +133,31 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
           GH_REPO: ${{ github.repository }}
+
+  # The Nix package `prebuilt` needs the hashes of the release, which are not known before it. So the branch
+  # `release` has the sources of the tag with them. Old commits stay, because users lock them. Without the
+  # workflows, which this token may not write.
+  nix:
+    needs: publish
+    if: github.event_name == 'push'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with:
+          name: release
+          path: release
+      - run: |
+          cp release/dist/SHA256SUMS nix/
+          git add nix/SHA256SUMS
+          git rm -r --quiet --cached .github
+          parent=()
+          if git fetch --quiet --depth 1 origin refs/heads/release; then
+            parent=(-p "$(git rev-parse FETCH_HEAD)")
+          fi
+          git config user.name 'github-actions[bot]'
+          git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
+          commit=$(git commit-tree "$(git write-tree)" "${parent[@]}" -m "Sorime ${GITHUB_REF_NAME#v}, from $GITHUB_SHA")
+          git push origin "$commit:refs/heads/release"
